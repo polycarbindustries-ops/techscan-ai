@@ -16,7 +16,7 @@ class ApkVisualAssetCollectorTest {
             "assets/readme.txt" to "not a visual asset".toByteArray()
         )
         try {
-            val result = ApkVisualAssetCollector.collect(apk.absolutePath)
+            val result = ApkVisualAssetCollector.collect(apk.absolutePath, verifiedPublicDomainOrCc0Paths = setOf("assets/models/hero.glb", "res/drawable/splash.png"))
             assertEquals(2, result.assets.size)
             assertTrue(result.report.contains("hero.glb"))
             assertTrue(result.report.contains("EXTRACTED"))
@@ -35,7 +35,7 @@ class ApkVisualAssetCollectorTest {
             "../outside/secret.png" to byteArrayOf(3, 2, 1)
         )
         try {
-            val result = ApkVisualAssetCollector.collect(apk.absolutePath)
+            val result = ApkVisualAssetCollector.collect(apk.absolutePath, verifiedPublicDomainOrCc0Paths = setOf("assets/a/icon.png", "assets/b/icon.webp"))
             assertEquals(1, result.assets.size)
             assertEquals(1, result.duplicates)
             assertTrue(result.skipped > 0)
@@ -49,9 +49,26 @@ class ApkVisualAssetCollectorTest {
         val gltf = """{"asset":{"version":"2.0"},"buffers":[{"uri":"mesh.bin"}]}""".toByteArray()
         val apk = archive("assets/models/scene.gltf" to gltf)
         try {
-            val result = ApkVisualAssetCollector.collect(apk.absolutePath)
+            val result = ApkVisualAssetCollector.collect(apk.absolutePath, verifiedPublicDomainOrCc0Paths = setOf("assets/models/scene.gltf"))
             assertEquals(1, result.assets.size)
             assertTrue(result.report.contains("external dependencies may be missing"))
+        } finally {
+            apk.delete()
+        }
+    }
+
+
+    @Test
+    fun excludesAllAssetsWhenReuseRightsAreUnknown() {
+        val apk = archive(
+            "assets/models/unknown.glb" to byteArrayOf(1, 2, 3),
+            "assets/images/unknown.png" to byteArrayOf(4, 5, 6)
+        )
+        try {
+            val result = ApkVisualAssetCollector.collect(apk.absolutePath)
+            assertTrue(result.assets.isEmpty())
+            assertTrue(result.skipped >= 2)
+            assertTrue(result.report.contains("VERIFIED PUBLIC DOMAIN / CC0 ONLY"))
         } finally {
             apk.delete()
         }
