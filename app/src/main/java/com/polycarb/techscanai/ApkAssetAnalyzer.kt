@@ -4,13 +4,13 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
-data class ApkTextFile(val path: String, val bytes: Int, val sha256: String, val lines: Int, val language: String)
+data class ApkTextFile(val apkRole: String, val path: String, val bytes: Int, val sha256: String, val lines: Int, val language: String)
 data class ApkAssetAnalysis(
     val files: List<ApkTextFile>, val observations: List<String>,
-    val skipped: Int, val truncated: Int, val totalBytes: Long, val report: String
+    val skipped: Int, val truncated: Int, val totalBytes: Long, val containersInspected: Int, val report: String
 )
 
-/** Bounded, read-only APK text inspection. Scripts are never executed. */
+/** Bounded, read-only text inspection across base and split APK archives. Scripts are never executed. */
 object ApkAssetAnalyzer {
     private const val MAX_FILES = 600
     private const val MAX_FILE_BYTES = 512 * 1024
@@ -22,68 +22,79 @@ object ApkAssetAnalyzer {
     private val labelPattern = Regex("""(?i)(?:title|label|text|placeholder|aria-label)\s*[:=]\s*["']([^"'\n]{2,100})["']""")
     private val secretPattern = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)\s*([:=])\s*["'][^"']{4,}["']""")
 
-    fun analyze(apkPath: String): ApkAssetAnalysis {
+    fun analyze(baseApkPath: String, splitApkPaths: List<String> = emptyList()): ApkAssetAnalysis {
         val files = mutableListOf<ApkTextFile>()
         val observations = linkedSetOf<String>()
         var skipped = 0
         var truncated = 0
         var total = 0L
-        if (apkPath.isBlank()) return buildResult(files, observations, 1, 0, 0L, "APK path unavailable.")
-        try {
-            ZipFile(apkPath).use { zip ->
-                val entries = zip.entries()
-                var seen = 0
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
-                    if (entry.isDirectory) continue
-                    val path = entry.name
-                    val ext = path.substringAfterLast('.', "").lowercase()
-                    if (ext !in extensions || path.startsWith("META-INF/")) continue
-                    if (seen++ >= MAX_FILES || total >= MAX_TOTAL_BYTES) { skipped++; continue }
-                    if (entry.size > MAX_FILE_BYTES) { skipped++; truncated++; continue }
-                    val bytes = try {
-                        zip.getInputStream(entry).use { input ->
-                            val out = ByteArrayOutputStream()
-                            val buffer = ByteArray(8192)
-                            var over = false
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                if (out.size().toLong() + count > MAX_FILE_BYTES || total + out.size().toLong() + count > MAX_TOTAL_BYTES) {
-                                    val allowed = minOf(MAX_FILE_BYTES - out.size(), (MAX_TOTAL_BYTES - total - out.size()).toInt().coerceAtLeast(0))
-                                    if (allowed > 0) out.write(buffer, 0, allowed)
-                                    over = true
-                                    break
-                                }
-                                out.write(buffer, 0, count)
-                            }
-                            if (over) truncated++
-                            out.toByteArray()
-                        }
-                    } catch (_: Exception) { skipped++; continue }
-                    if (bytes.isEmpty() || bytes.any { it == 0.toByte() }) { skipped++; continue }
-                    val text = bytes.toString(Charsets.UTF_8)
-                    if (text.contains('\uFFFD')) skipped++ else inspectText(path, text, observations)
-                    total += bytes.size
-                    files.add(ApkTextFile(path, bytes.size, sha256(bytes), text.lines().size, language(ext)))
-                }
+        var containersInspected = 0
+        val inputs = listOf("base" to baseApkPath) + splitApkPaths.mapIndexed { index, path -> "split-${index + 1}" to path }
+        inputs.forEach { (role, apkPath) ->
+            if (apkPath.isBlank() || files.size >= MAX_FILES || total >= MAX_TOTAL_BYTES) {
+                skipped++
+                return@forEach
             }
-        } catch (e: Exception) {
-            observations.add("APK text inspection unavailable: " + e.javaClass.simpleName)
+            try {
+                ZipFile(apkPath).use { zip ->
+                    containersInspected++
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val entry = entries.nextElement()
+                        if (entry.isDirectory) continue
+                        val path = entry.name
+                        val ext = path.substringAfterLast('.', "").lowercase()
+                        if (ext !in extensions || path.startsWith("META-INF/")) continue
+                        if (files.size >= MAX_FILES || total >= MAX_TOTAL_BYTES) { skipped++; continue }
+                        if (entry.size > MAX_FILE_BYTES) { skipped++; truncated++; continue }
+                        val remainingTotal = (MAX_TOTAL_BYTES - total).toInt().coerceAtLeast(0)
+                        val limit = minOf(MAX_FILE_BYTES, remainingTotal)
+                        val bytes = try {
+                            zip.getInputStream(entry).use { input ->
+                                val out = ByteArrayOutputStream()
+                                val buffer = ByteArray(8192)
+                                var over = false
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    if (out.size() + count > limit) {
+                                        val allowed = (limit - out.size()).coerceAtLeast(0)
+                                        if (allowed > 0) out.write(buffer, 0, allowed)
+                                        over = true
+                                        break
+                                    }
+                                    out.write(buffer, 0, count)
+                                }
+                                if (over) truncated++
+                                out.toByteArray()
+                            }
+                        } catch (_: Exception) { skipped++; continue }
+                        if (bytes.isEmpty() || bytes.any { it == 0.toByte() }) { skipped++; continue }
+                        val text = bytes.toString(Charsets.UTF_8)
+                        if (text.contains('\uFFFD')) skipped++ else inspectText(role, path, text, observations)
+                        total += bytes.size
+                        files.add(ApkTextFile(role, path, bytes.size, sha256(bytes), text.lines().size, language(ext)))
+                    }
+                }
+            } catch (e: Exception) {
+                skipped++
+                observations.add("APK container $role inspection unavailable: " + e.javaClass.simpleName)
+            }
         }
-        return buildResult(files, observations, skipped, truncated, total, null)
+        return buildResult(files, observations, skipped, truncated, total, containersInspected)
     }
 
-    private fun inspectText(path: String, text: String, out: MutableSet<String>) {
+    private fun inspectText(role: String, path: String, text: String, out: MutableSet<String>) {
         text.lineSequence().take(12000).forEachIndexed { index, raw ->
             val line = raw.take(1200)
-            routePattern.findAll(line).forEach { out.add("ROUTE_OR_NAVIGATION PROBABLE " + path.take(180) + ":" + (index + 1) + " value=" + redact(it.groupValues[1]).take(160)) }
-            urlPattern.findAll(line).forEach { out.add("NETWORK_REFERENCE PROBABLE " + path.take(180) + ":" + (index + 1) + " value=" + redact(it.value).take(180)) }
-            importPattern.findAll(line).forEach { out.add("MODULE_OR_ASSET_REFERENCE PROBABLE " + path.take(180) + ":" + (index + 1) + " value=" + redact(it.groupValues[1]).take(140)) }
-            labelPattern.findAll(line).forEach { out.add("UI_TEXT_CANDIDATE PROBABLE " + path.take(180) + ":" + (index + 1) + " value=" + redact(it.groupValues[1]).take(100)) }
+            val source = "$role:$path:" + (index + 1)
+            routePattern.findAll(line).forEach { out.add("ROUTE_OR_NAVIGATION PROBABLE $source value=" + redact(it.groupValues[1]).take(160)) }
+            urlPattern.findAll(line).forEach { out.add("NETWORK_REFERENCE PROBABLE $source value=" + redact(it.value).take(180)) }
+            importPattern.findAll(line).forEach { out.add("MODULE_OR_ASSET_REFERENCE PROBABLE $source value=" + redact(it.groupValues[1]).take(140)) }
+            labelPattern.findAll(line).forEach { out.add("UI_TEXT_CANDIDATE PROBABLE $source value=" + redact(it.groupValues[1]).take(100)) }
             if (secretPattern.containsMatchIn(line)) {
                 val key = secretPattern.find(line)?.groupValues?.getOrNull(1) ?: "credential"
-                out.add("POSSIBLE_SECRET PROBABLE " + path.take(180) + ":" + (index + 1) + " key=" + key + " value=[REDACTED]")
+                out.add("POSSIBLE_SECRET PROBABLE $source key=$key value=[REDACTED]")
             }
         }
     }
@@ -110,17 +121,18 @@ object ApkAssetAnalyzer {
         else -> "Text"
     }
 
-    private fun buildResult(files: List<ApkTextFile>, observations: Set<String>, skipped: Int, truncated: Int, total: Long, error: String?): ApkAssetAnalysis {
+    private fun buildResult(files: List<ApkTextFile>, observations: Set<String>, skipped: Int, truncated: Int, total: Long, containers: Int): ApkAssetAnalysis {
         val report = buildString {
             appendLine("[READABLE APK ASSETS — OFFLINE STATIC INSPECTION]")
+            appendLine("APK containers inspected: $containers")
             appendLine("Text files inventoried: " + files.size)
             appendLine("Bytes read: " + total)
-            appendLine("Skipped entries: " + skipped + "; bounded/truncated entries: " + truncated)
-            appendLine("Each listed file has a SHA-256 hash of observed bytes.")
-            if (error != null) appendLine(error)
+            appendLine("Skipped entries/containers: " + skipped + "; bounded/truncated entries: " + truncated)
+            appendLine("Global bounds: $MAX_FILES files, $MAX_FILE_BYTES bytes/file, $MAX_TOTAL_BYTES bytes total across base and split APKs.")
+            appendLine("Each listed file has a SHA-256 hash of observed bytes and retains its base/split APK provenance.")
             appendLine()
             appendLine("FILE INVENTORY")
-            files.forEach { appendLine(it.path + " | " + it.language + " | " + it.bytes + " bytes | " + it.lines + " lines | SHA256=" + it.sha256) }
+            files.forEach { appendLine(it.apkRole + " | " + it.path + " | " + it.language + " | " + it.bytes + " bytes | " + it.lines + " lines | SHA256=" + it.sha256) }
             appendLine()
             appendLine("STATIC CONTENT CLUES — PROBABLE, NOT PROOF")
             if (observations.isEmpty()) appendLine("No configured clue patterns matched in successfully decoded text.")
@@ -129,6 +141,6 @@ object ApkAssetAnalyzer {
             appendLine()
             appendLine("LIMITS: Scripts are not executed. Minified/bundled assets are not original source. References may be dead code, examples, test data or unused configuration. No server endpoint is contacted.")
         }
-        return ApkAssetAnalysis(files, observations.toList(), skipped, truncated, total, report)
+        return ApkAssetAnalysis(files, observations.toList(), skipped, truncated, total, containers, report)
     }
 }
