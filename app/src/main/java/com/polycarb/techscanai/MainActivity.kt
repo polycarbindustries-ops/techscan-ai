@@ -273,6 +273,33 @@ ${coverage.report}
 ## Authorized source-project analysis (separate evidence set)
 ${sourceReport.ifBlank { "NOT PROVIDED. No user-selected source project was imported for this scan." }}
 
+## Full source-code appendix status
+${if (sourceReport.isNotBlank()) "AUTHORIZED SOURCE APPENDIX INCLUDED in the source-analysis section above; supported imported text files are reproduced with heuristic secret redaction." else "NOT PROVIDED. No authorized source project was imported. APK-only analysis cannot restore original source files."}
+
+## GAME RECONSTRUCTION BLUEPRINT — REQUIRED FEATURE/EVIDENCE MATRIX
+ChatGPT must fill each row from the evidence above and preserve the status. If evidence is absent, mark UNKNOWN rather than guessing a fact; non-blocking design choices may then be marked ASSUMED in the implementation plan.
+
+- Product purpose / genre / target audience — VERIFIED / PROBABLE / UNKNOWN / ASSUMED
+- Camera, projection, orientation, viewport and visual perspective — same status labels
+- World/board/map layout, scale, lanes, zones and navigation — same status labels
+- Player count, player roles, teams, characters and progression — same status labels
+- Controls, input gestures, key bindings and accessibility — same status labels
+- Core loop, rules, turn order, state transitions, timers and constraints — same status labels
+- Entities, objects, components, stats, interactions and AI behavior — same status labels
+- Screens, menus, HUD, dialogs, navigation and screen transitions — same status labels
+- Scoring, rewards, inventory, currency, economy and progression — same status labels
+- Win/loss/draw, restart, pause, save/load and checkpoints — same status labels
+- Animation, particles, physics, collision, sound and haptics — same status labels
+- Multiplayer, networking, matchmaking, lobby, synchronization and voice clues — same status labels
+- Ads, in-app purchases, monetization and store integration clues — same status labels
+- Art, models, textures, sprites, fonts, icons, audio and localization assets — same status labels
+- Engine, frameworks, SDKs, libraries, dependencies and version clues — same status labels
+- Platform, device, orientation, performance and build configuration — same status labels
+- Persistence, local storage, database, data formats and save schema — same status labels
+- APIs, external services and server boundaries — same status labels; do not probe private services
+- Security/privacy permissions and trust boundaries — same status labels
+- Source modules, entry points, symbols, imports and architecture relationships — same status labels; graph edges require evidence
+
 ## Evidence provenance and collection methods
 - App identity / requested permissions: Android PackageManager metadata.
 - Components / signing / grant flags: PackageManager; signing fingerprint is not independent publisher verification.
