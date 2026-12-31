@@ -1,13 +1,13 @@
 package com.polycarb.techscanai
 
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,9 +17,34 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.zip.ZipFile
-import org.json.JSONArray
-import org.json.JSONObject
+import java.util.zip.ZipInputStream
+
+private const val MAX_ARCHIVE_BYTES = 20 * 1024 * 1024
+private const val MAX_ENTRY_BYTES = 512 * 1024
+private const val MAX_ARCHIVE_TEXT_BYTES = 15 * 1024 * 1024
+private const val MAX_SOURCE_FILES = 300
+
+private fun readBounded(input: InputStream, limit: Int): Pair<ByteArray, Boolean> {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var truncated = false
+    while (true) {
+        val remaining = limit - output.size()
+        val count = input.read(buffer, 0, minOf(buffer.size, remaining + 1))
+        if (count < 0) break
+        if (count > remaining) {
+            if (remaining > 0) output.write(buffer, 0, remaining)
+            truncated = true
+            break
+        }
+        output.write(buffer, 0, count)
+    }
+    return output.toByteArray() to truncated
+}
 
 data class InstalledApp(val label: String, val packageName: String, val version: String, val apkPath: String, val permissions: List<String>)
 
@@ -46,9 +71,65 @@ fun TechScanScreen(onExport: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<InstalledApp?>(null) }
     var report by remember { mutableStateOf("") }
+    var sourceReport by remember { mutableStateOf("") }
+    var sourceStatus by remember { mutableStateOf("Import your own or authorized source-code project ZIP to learn how it works.") }
     var notes by remember { mutableStateOf("") }
     var observations by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
+
+    val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            sourceStatus = "No source file selected."
+        } else {
+            try {
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Cannot open selected file")
+                val (raw, tooLarge) = input.use { readBounded(it, MAX_ARCHIVE_BYTES) }
+                if (tooLarge) throw IllegalArgumentException("Input exceeds the 20 MB compressed/file limit.")
+                val name = uri.lastPathSegment?.substringAfterLast('/') ?: "selected-source"
+                val sourceFiles = mutableListOf<SourceInput>()
+                var skipped = 0
+                if (raw.size >= 2 && raw[0] == 0x50.toByte() && raw[1] == 0x4b.toByte()) {
+                    var totalTextBytes = 0
+                    ZipInputStream(ByteArrayInputStream(raw)).use { zip ->
+                        var entryCount = 0
+                        while (entryCount < MAX_SOURCE_FILES) {
+                            val entry = zip.nextEntry ?: break
+                            entryCount++
+                            val path = entry.name
+                            val safePath = !entry.isDirectory && !path.startsWith("/") &&
+                                !path.split('/').any { it == ".." }
+                            val (bytes, truncated) = readBounded(zip, MAX_ENTRY_BYTES)
+                            totalTextBytes += bytes.size
+                            if (truncated || totalTextBytes > MAX_ARCHIVE_TEXT_BYTES) {
+                                skipped++
+                                break
+                            }
+                            if (safePath && SourceCodeAnalyzer.isSupportedPath(path)) {
+                                val ignored = path.split('/').any {
+                                    it in setOf("node_modules", "vendor", "build", "dist", ".git", ".gradle", "target")
+                                }
+                                if (!ignored) {
+                                    sourceFiles.add(SourceInput(path, String(bytes, Charsets.UTF_8)))
+                                } else skipped++
+                            } else skipped++
+                            zip.closeEntry()
+                        }
+                    }
+                } else {
+                    if (!SourceCodeAnalyzer.isSupportedPath(name)) {
+                        throw IllegalArgumentException("Unsupported source-file extension. Choose a project ZIP or supported text source file.")
+                    }
+                    sourceFiles.add(SourceInput(name, String(raw, Charsets.UTF_8)))
+                }
+                sourceReport = SourceCodeAnalyzer.buildReport(sourceFiles, skipped, name)
+                sourceStatus = "Source analysis complete: ${sourceFiles.size} text files inspected. Report is ready to export."
+            } catch (e: Exception) {
+                sourceReport = ""
+                sourceStatus = "Source analysis could not complete: ${e.message ?: "unknown error"}"
+            }
+        }
+    }
 
     fun refresh() {
         apps = try {
@@ -147,6 +228,16 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { refresh() }) { Text("Refresh apps") }
             OutlinedButton(onClick = { selected = null; report = ""; status = "Select an app to scan." }) { Text("Home") }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = { sourcePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Import source ZIP / code file")
+        }
+        Text(sourceStatus, style = MaterialTheme.typography.bodySmall)
+        if (sourceReport.isNotBlank()) {
+            OutlinedButton(onClick = { onExport(sourceReport) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Export source analysis report (.txt)")
+            }
         }
         Spacer(Modifier.height(8.dp))
         Text(status, style = MaterialTheme.typography.bodySmall)
