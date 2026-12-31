@@ -15,6 +15,7 @@ object ApkAssetAnalyzer {
     private const val MAX_FILES = 600
     private const val MAX_FILE_BYTES = 512 * 1024
     private const val MAX_TOTAL_BYTES = 12 * 1024 * 1024
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
     private val extensions = setOf("html", "htm", "js", "mjs", "cjs", "css", "json", "xml", "txt", "yaml", "yml", "properties", "gradle", "config", "md", "svg")
     private val routePattern = Regex("""(?i)(?:path|route|href|to)\s*[:=]\s*["']([^"'\s]{1,180})["']""")
     private val urlPattern = Regex("""https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{5,240}""")
