@@ -296,3 +296,16 @@ The FINAL CHATGPT REPORT and supporting JSON now include a read-only DEX structu
 This is reconstructed bytecode evidence, not original Java/Kotlin source. It does not restore comments, source variable names, full high-level control flow, runtime behavior, or a guaranteed complete call graph. Obfuscated/dynamic/native behavior can remain unknown. Limits are explicit in the report. Sensitive-looking string references are heuristically redacted; review exports before sharing.
 
 No imported APK code is executed. The parser only reads bounded DEX data.
+
+
+## 17. Bounded Android compiled binary XML evidence
+
+The FINAL CHATGPT REPORT and supporting JSON include a bounded, read-only decoder for selected compiled Android XML entries in base and split APKs:
+
+- Root Android binary XML container and string-pool decoding.
+- Element start/end structure, element names, attribute names and values, typed strings/booleans/integers/floats, and unresolved reference IDs.
+- Target entries: AndroidManifest.xml and XML files under res/layout, res/menu, res/navigation and res/xml (including qualified resource-directory variants).
+- Each file retains APK role, entry path, byte count, SHA-256, element/attribute counts and decode status.
+- Sensitive-looking attribute values and bearer/query-string tokens are heuristically redacted.
+
+Configured bounds are explicit in the analyzer and report. This is a partial compiled-XML structural decode, not original XML source recovery. It does not decode resources.arsc, resolve all resource IDs, reconstruct style/theme inheritance, or reveal runtime/dynamic UI. Plain-text XML remains in the readable APK text appendix. Failed/unsupported entries are reported rather than silently treated as decoded. No app code is executed.
