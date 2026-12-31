@@ -31,3 +31,10 @@
 
 ## Boundaries
 A successful APK scan does not mean original source code, private app data, backend code, or proprietary algorithms were recovered. Source-code findings are review prompts, not proof of vulnerabilities. Do not test against apps, code or data without authorization.
+
+
+## Dependency manifest coverage (planned verification)
+- Include `package.json`, `requirements.txt`, `go.mod`, `Cargo.toml`, `pyproject.toml`, `build.gradle` / `build.gradle.kts`, and `pom.xml` in a test ZIP.
+- Confirm manifest files are inventoried without executing package managers or downloading packages.
+- Confirm version strings are reported as declared and are not presented as vulnerability results.
+- Confirm malformed or incomplete manifests do not crash source analysis.
