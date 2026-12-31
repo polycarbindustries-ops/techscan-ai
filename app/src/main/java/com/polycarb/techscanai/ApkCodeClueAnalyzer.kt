@@ -3,7 +3,6 @@ package com.polycarb.techscanai
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 data class CodeStringClue(
