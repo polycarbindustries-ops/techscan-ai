@@ -90,6 +90,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
     var status by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
     var sourceReport by remember { mutableStateOf("") }
     var sourceStatus by remember { mutableStateOf("Import source code you own or are authorized to inspect.") }
+    var inspectionStatus by remember { mutableStateOf("Open the target app to inspect visible screens; return here to record observations.") }
 
     val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
@@ -481,6 +482,22 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         } else {
             Text("Selected: ${selected!!.label}", style = MaterialTheme.typography.titleLarge)
             Text(selected!!.packageName, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = {
+                val target = selected!!
+                val launchIntent = pm.getLaunchIntentForPackage(target.packageName)
+                if (launchIntent == null) {
+                    inspectionStatus = "No launchable activity found. You can still inspect manually and record notes."
+                } else {
+                    try {
+                        launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(launchIntent)
+                        inspectionStatus = "Opened " + target.label + ". Sign in yourself if needed. Do not enter passwords/OTPs into TechScan AI. Return here and record visible screens and behavior."
+                    } catch (e: Exception) {
+                        inspectionStatus = "Could not open target app: " + e.javaClass.simpleName
+                    }
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Open target app — manual inspection") }
+            Text(inspectionStatus, style = MaterialTheme.typography.bodySmall)
             Button(onClick = { scan(selected!!) }, modifier = Modifier.fillMaxWidth()) { Text("Scan technical evidence") }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
