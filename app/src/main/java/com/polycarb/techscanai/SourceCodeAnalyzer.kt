@@ -23,6 +23,8 @@ object SourceCodeAnalyzer {
     )
 
     fun isSupportedPath(path: String): Boolean {
+        val fileName = path.substringAfterLast('/').lowercase()
+        if (fileName in setOf("requirements.txt", "pyproject.toml", "cargo.toml", "go.mod")) return true
         val ext = path.substringAfterLast('.', "").lowercase()
         return ext in sourceExtensions
     }
@@ -139,6 +141,8 @@ object SourceCodeAnalyzer {
         }
         out.appendLine()
         out.appendLine("SOURCE APPENDIX LIMITS: Only supported text files accepted by the import caps are included. Excluded, oversized, binary, generated or unsupported files are not reconstructed. Review redaction before sharing; heuristic redaction can miss secrets.")
+        out.appendLine()
+        out.appendLine(DependencyManifestAnalyzer.buildReport(analyzed))
 
         return out.toString()
     }
