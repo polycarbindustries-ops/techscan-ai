@@ -40,7 +40,7 @@ object ApkDexDisassembler {
         val report = StringBuilder()
         report.appendLine("[DEX STRUCTURE AND BOUNDED SMALI-LIKE LISTING — READ ONLY]")
         report.appendLine("This is static bytecode inspection, not original Java/Kotlin source recovery.")
-        val inputs = listOf("base" to baseApk) + splitApks.mapIndexed { index, path -> "split-\${index + 1}" to path }
+        val inputs = listOf("base" to baseApk) + splitApks.mapIndexed { index, path -> "split-${index + 1}" to path }
 
         for ((role, apkPath) in inputs) {
             if (classes >= MAX_CLASSES || methods >= MAX_METHODS || instructions >= MAX_INSTRUCTIONS ||
@@ -62,7 +62,7 @@ object ApkDexDisassembler {
                         val allowed = minOf(MAX_DEX_BYTES, MAX_TOTAL_DEX_BYTES - totalBytes)
                         if (entry.size !in 112..allowed.toLong()) {
                             skipped++
-                            report.appendLine("SKIPPED | $role:\${entry.name} | size outside configured DEX bounds (\${entry.size} bytes)")
+                            report.appendLine("SKIPPED | $role:${entry.name} | size outside configured DEX bounds (${entry.size} bytes)")
                             continue
                         }
                         val bytes = zip.getInputStream(entry).use { readBounded(it, allowed) }
@@ -75,7 +75,7 @@ object ApkDexDisassembler {
                             val dex = DexBackedDexFile.fromInputStream(Opcodes.getDefault(), ByteArrayInputStream(bytes))
                             dexFiles++
                             report.appendLine()
-                            report.appendLine("===== DEX: $role:\${entry.name} | \${bytes.size} bytes | classes=\${dex.classes.size} =====")
+                            report.appendLine("===== DEX: $role:${entry.name} | ${bytes.size} bytes | classes=${dex.classes.size} =====")
                             for (classDef in dex.classes) {
                                 if (classes >= MAX_CLASSES || methods >= MAX_METHODS || instructions >= MAX_INSTRUCTIONS) {
                                     truncated = true
@@ -83,11 +83,11 @@ object ApkDexDisassembler {
                                 }
                                 classes++
                                 report.appendLine()
-                                report.appendLine(".class \${flags(classDef.accessFlags)} \${classDef.type}")
-                                report.appendLine(".super \${classDef.superclass ?: "L<none>;"}")
+                                report.appendLine(".class ${flags(classDef.accessFlags)} ${classDef.type}")
+                                report.appendLine(".super ${classDef.superclass ?: "L<none>;"}")
                                 classDef.interfaces.forEach { report.appendLine(".implements $it") }
                                 classDef.fields.take(250).forEach { field ->
-                                    report.appendLine(".field \${flags(field.accessFlags)} \${field.name}:\${field.type}")
+                                    report.appendLine(".field ${flags(field.accessFlags)} ${field.name}:${field.type}")
                                 }
                                 for (method in classDef.methods) {
                                     if (methods >= MAX_METHODS || instructions >= MAX_INSTRUCTIONS) {
@@ -97,7 +97,7 @@ object ApkDexDisassembler {
                                     methods++
                                     val params = method.parameterTypes.joinToString("") { it.toString() }
                                     report.appendLine()
-                                    report.appendLine(".method \${flags(method.accessFlags)} \${method.name}($params)\${method.returnType}")
+                                    report.appendLine(".method ${flags(method.accessFlags)} ${method.name}($params)${method.returnType}")
                                     val impl = method.implementation
                                     if (impl == null) {
                                         report.appendLine("    # no code body (abstract/native/extern)")
@@ -116,7 +116,7 @@ object ApkDexDisassembler {
                                                 is NarrowLiteralInstruction -> " # " + instruction.narrowLiteral
                                                 else -> ""
                                             }
-                                            report.appendLine("    \${offset.toString(16).padStart(4, '0')}: \${instruction.opcode.name}$detail")
+                                            report.appendLine("    ${offset.toString(16).padStart(4, '0')}: ${instruction.opcode.name}$detail")
                                             offset += instruction.codeUnits
                                             methodCount++
                                             instructions++
@@ -127,13 +127,13 @@ object ApkDexDisassembler {
                             }
                         } catch (e: Exception) {
                             skipped++
-                            report.appendLine("PARSE WARNING | $role:\${entry.name} | \${e.javaClass.simpleName}")
+                            report.appendLine("PARSE WARNING | $role:${entry.name} | ${e.javaClass.simpleName}")
                         }
                     }
                 }
             } catch (e: Exception) {
                 skipped++
-                report.appendLine("CONTAINER WARNING | $role | \${e.javaClass.simpleName}")
+                report.appendLine("CONTAINER WARNING | $role | ${e.javaClass.simpleName}")
             }
         }
 
