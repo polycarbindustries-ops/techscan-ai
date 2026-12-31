@@ -341,6 +341,15 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
             .put("manual_observations", observations).put("user_notes", notes)
             .put("full_text_report", report)
         jsonReport = evidence.toString(2)
+        val reportValidation = FinalReportValidator.validate(report, jsonReport)
+        report += "\n\n" + reportValidation.report
+        evidence.put("final_report_validation", JSONObject()
+            .put("ready", reportValidation.ready)
+            .put("checks", JSONArray(reportValidation.checks.map { check -> JSONObject()
+                .put("name", check.name).put("passed", check.passed).put("detail", check.detail) }))
+            .put("report", reportValidation.report))
+            .put("full_text_report", report)
+        jsonReport = evidence.toString(2)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "Read the entire FINAL CHATGPT REPORT first. Confirm target identity, timestamp, sections read, evidence domains and unreadable/missing material. Build an evidence-backed architecture map. Separate VERIFIED, PROBABLE, UNKNOWN and NOT_APPLICABLE. Cite exact evidence paths/locations. Distinguish original source from decompiled approximation and heuristic predictions. List contradictions, alternatives, collection failures and gaps. Never invent call graphs, APIs, server behavior, credentials, source code or test results. Explain reconstruction limits, then propose an original improved implementation with module plan, data models, APIs, UI flows, security requirements and test matrix. Use Hindi/Hinglish; preserve code identifiers.\\n\\n" + report
@@ -384,11 +393,11 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
-                Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export report (.txt)") }
+                Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export FINAL CHATGPT REPORT (.txt)") }
                 OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.json)") }
                 OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
                 OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
-                Text("Report generated. Export includes metadata, permissions, APK entry inventory, heuristic fingerprints, notes and limitations.")
+                Text("FINAL CHATGPT REPORT ready. Includes evidence provenance, source analysis, coverage, unknowns and pre-export validation.")
             }
             TextButton(onClick = { selected = null }) { Text("Choose another app") }
         }
