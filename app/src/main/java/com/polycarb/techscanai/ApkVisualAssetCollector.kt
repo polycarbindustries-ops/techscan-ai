@@ -180,11 +180,13 @@ object ApkVisualAssetCollector {
             zip.closeEntry()
         }
 
+        val verifiedCount = collected.count { it.licenseStatus == "VERIFIED_PUBLIC_DOMAIN_OR_CC0" }
+        val unverifiedCount = collected.count { it.licenseStatus == "UNVERIFIED_QUARANTINE" }
         val report = buildString {
             appendLine("[SMART ASSET COLLECTOR — VERIFIED AND QUARANTINED FILE OBSERVATIONS]")
             appendLine("Assets collected: ${collected.size}")
-            appendLine("Verified reuse-safe (PD/CC0): ${collected.count { it.licenseStatus == \"VERIFIED_PUBLIC_DOMAIN_OR_CC0\" }}")
-            appendLine("Unverified quarantine: ${collected.count { it.licenseStatus == \"UNVERIFIED_QUARANTINE\" }}")
+            appendLine("Verified reuse-safe (PD/CC0): $verifiedCount")
+            appendLine("Unverified quarantine: $unverifiedCount")
             appendLine("Rights policy: only VERIFIED_REUSE_SAFE is approved for reuse; UNVERIFIED is quarantine only.")
             appendLine("Total original bytes collected: $totalBytes")
             appendLine("Content duplicates skipped: $duplicates")
