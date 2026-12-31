@@ -20,10 +20,10 @@ object EvidenceContradictionAnalyzer {
         val groups = bounded.filter { it.category.isNotBlank() && it.locator.isNotBlank() }
             .groupBy { it.category.trim().lowercase() + "|" + it.locator.trim().lowercase() }
         val candidates = mutableListOf<String>()
-        groups.values.forEach { group ->
-            if (candidates.size >= MAX_FINDINGS) return@forEach
+        groups.values.forEach groupLoop@ { group ->
+            if (candidates.size >= MAX_FINDINGS) return@groupLoop
             val records = group.take(100)
-            rules.forEach { rule ->
+            rules.forEach ruleLoop@ { rule ->
                 if (candidates.size >= MAX_FINDINGS) return@forEach
                 val positive = records.filter { hasPolarity(it.claim, rule.positive, rule.negative) == 1 }
                 val negative = records.filter { hasPolarity(it.claim, rule.positive, rule.negative) == -1 }
