@@ -433,7 +433,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("Resource table: ${formatCount(resourceTableAnalysis.files.size)} ${if (resourceTableAnalysis.files.size == 1) "file" else "files"}, ${formatCount(resourceTableAnalysis.skipped)} skipped — COMPLETED")
             appendLine("Authorized source: ${if (sourceReport.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
             appendLine("Manual observations: ${if (observations.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
-            appendLine("Visual assets: ${formatCount(assetCollection?.assets?.size ?: 0)} collected — ${if (assetCollection == null) "NOT RUN" else "COMPLETED"}")
+            appendLine("Visual assets: ${formatCount(assetCollection?.assets?.size ?: 0)} collected, ${formatCount(assetCollection?.skipped ?: 0)} skipped — ${when { assetCollection == null -> "NOT RUN"; (assetCollection?.skipped ?: 0) > 0 -> "PARTIAL"; else -> "COMPLETED" }}")
         }.trim()
         val researchStages = listOf(
             ResearchStage("Package metadata", if (p != null) "COMPLETED" else "UNKNOWN", packageMetadataAnalysis.components.size + packageMetadataAnalysis.permissions.size, detail = "Installed package metadata; declarations do not prove runtime use."),
