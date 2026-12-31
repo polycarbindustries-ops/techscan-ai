@@ -627,7 +627,23 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 try {
                     val result = ApkVisualAssetCollector.collect(target.apkPath, target.splitApkPaths)
                     assetCollectionStatus = "Collected ${result.assets.size} assets; ${result.duplicates} duplicates skipped; ${result.skipped} skipped. Saving ZIP…"
-                    if (report.isNotBlank()) report += "\\n\\n" + result.report
+                    if (report.isNotBlank()) {
+                        report += "\n\n" + result.report
+                        masterPrompt += "\n\n" + result.report
+                        val assetEvidence = JSONObject()
+                            .put("asset_count", result.assets.size)
+                            .put("skipped", result.skipped)
+                            .put("duplicates", result.duplicates)
+                            .put("total_bytes", result.totalBytes)
+                            .put("assets", JSONArray(result.assets.map { asset -> JSONObject()
+                                .put("apk_role", asset.apkRole).put("original_path", asset.originalPath)
+                                .put("stock_path", asset.stockPath).put("format", asset.format)
+                                .put("bytes", asset.bytes).put("sha256", asset.sha256) }))
+                            .put("report", result.report)
+                        jsonReport = JSONObject(jsonReport)
+                            .put("visual_asset_collection", assetEvidence)
+                            .put("full_text_report", report).toString(2)
+                    }
                     onExportAssets(result.archive)
                 } catch (e: Exception) {
                     assetCollectionStatus = "Asset collection failed: ${e.message ?: e.javaClass.simpleName}"
