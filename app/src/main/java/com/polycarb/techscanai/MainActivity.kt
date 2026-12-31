@@ -50,7 +50,7 @@ private fun readSourceBounded(input: InputStream, limit: Int): Pair<ByteArray, B
     return output.toByteArray() to truncated
 }
 
-data class InstalledApp(val label: String, val packageName: String, val version: String, val apkPath: String, val permissions: List<String>)
+data class InstalledApp(val label: String, val packageName: String, val version: String, val apkPath: String, val permissions: List<String>, val splitApkPaths: List<String> = emptyList())
 
 class MainActivity : ComponentActivity() {
     private var exportText by mutableStateOf("")
@@ -156,7 +156,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
                 InstalledApp(
                     pm.getApplicationLabel(ai).toString(), pkg,
                     p.versionName ?: "unknown", ai.sourceDir ?: "",
-                    p.requestedPermissions?.toList() ?: emptyList()
+                    p.requestedPermissions?.toList() ?: emptyList(), ai.splitSourceDirs?.toList() ?: emptyList()
                 )
             }.sortedBy { it.label.lowercase() }
         } catch (e: Exception) { status = "App discovery failed: ${e.message}"; emptyList() }
@@ -208,6 +208,17 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
 
         val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath)
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
+        val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        val coverage = EvidenceCoverageCalculator.calculate(
+            hasIdentity = app.packageName.isNotBlank(),
+            componentCount = packageMetadataAnalysis.components.size,
+            permissionCount = packageMetadataAnalysis.permissions.size,
+            readableAssetCount = readableAssetAnalysis.files.size,
+            dexCount = binaryInventory.dexCount,
+            nativeCount = binaryInventory.nativeCount,
+            hasManualObservations = observations.isNotBlank(),
+            hasSourceImport = sourceReport.isNotBlank()
+        )
         val permissions = p?.requestedPermissions?.joinToString("\n") { "• $it" } ?: "Not accessible"
         val architectureLines = architecture.distinct().joinToString("\n").ifBlank { "No specific hybrid framework indicators detected." }
         val permissionCaution = if (app.permissions.contains("android.permission.RECORD_AUDIO")) "Microphone permission requested: VERIFIED. Actual use and activation timing are UNKNOWN; voice-chat purpose is only a hypothesis." else "No RECORD_AUDIO permission listed."
@@ -241,11 +252,16 @@ $assetLines
 [ANDROID PACKAGE METADATA — COMPONENTS / SIGNING / GRANT STATUS]
 ${packageMetadataAnalysis.report}
 
-[CODE EVIDENCE — LIMITATION]
 [READABLE APK ASSETS — DETAILED STATIC ANALYSIS]
 ${readableAssetAnalysis.report}
 
-DEX/native library filenames may be listed above. This scan does not recover original source code or proprietary algorithms.
+[DEX / NATIVE BINARY INVENTORY]
+${binaryInventory.report}
+
+[EVIDENCE COVERAGE]
+${coverage.report}
+
+This scan does not recover original source code or proprietary algorithms.
 
 [MANUAL OBSERVATIONS]
 $observations
@@ -267,6 +283,22 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
                 .put("permissions", JSONArray(packageMetadataAnalysis.permissions))
                 .put("signing", JSONArray(packageMetadataAnalysis.signing))
                 .put("report", packageMetadataAnalysis.report))
+            .put("binary_inventory", JSONObject()
+                .put("dex_count", binaryInventory.dexCount)
+                .put("native_count", binaryInventory.nativeCount)
+                .put("architectures", JSONArray(binaryInventory.architectures))
+                .put("skipped", binaryInventory.skipped)
+                .put("artifacts", JSONArray(binaryInventory.artifacts.map { item -> JSONObject()
+                    .put("apk_role", item.apkRole).put("entry_path", item.entryPath)
+                    .put("kind", item.kind).put("architecture", item.architecture)
+                    .put("bytes", item.bytes).put("sha256", item.sha256 ?: JSONObject.NULL)
+                    .put("hash_status", item.hashStatus) }))
+                .put("report", binaryInventory.report))
+            .put("evidence_coverage", JSONObject()
+                .put("score", coverage.score)
+                .put("domains", JSONArray(coverage.domains.map { d -> JSONObject()
+                    .put("name", d.name).put("status", d.status).put("detail", d.detail) }))
+                .put("report", coverage.report))
             .put("readable_asset_analysis", JSONObject()
                 .put("files", JSONArray(readableAssetAnalysis.files.map { file -> JSONObject()
                     .put("path", file.path).put("bytes", file.bytes).put("sha256", file.sha256)
@@ -282,7 +314,7 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "Analyze this evidence as a senior Android/game software analyst. Separate VERIFIED, PROBABLE and UNKNOWN. Never claim inferred code is original source. Explain architecture and limitations, identify missing evidence, and propose an original improved app design without copying protected code or assets. Explain in Hindi/Hinglish; keep code identifiers unchanged.\n\n" + report
-        status = "Scan completed for ${app.label}. TXT, JSON, CSV and ChatGPT prompt exports are ready."
+        status = "Scan completed for ${app.label}. DEX/native inventory and evidence coverage included."
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
