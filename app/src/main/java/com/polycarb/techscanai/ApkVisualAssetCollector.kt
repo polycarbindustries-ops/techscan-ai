@@ -78,27 +78,28 @@ object ApkVisualAssetCollector {
                         }
                         val remaining = (MAX_TOTAL_BYTES - totalBytes).toInt().coerceAtLeast(0)
                         val limit = minOf(MAX_FILE_BYTES, remaining)
-                        val bytes = try {
+                        val readResult = try {
                             zip.getInputStream(entry).use { input ->
                                 val output = ByteArrayOutputStream()
                                 val buffer = ByteArray(8192)
+                                var overLimit = false
                                 while (true) {
                                     val count = input.read(buffer)
                                     if (count < 0) break
                                     if (output.size() + count > limit) {
-                                        val allowed = (limit - output.size()).coerceAtLeast(0)
-                                        if (allowed > 0) output.write(buffer, 0, allowed)
+                                        overLimit = true
                                         break
                                     }
                                     output.write(buffer, 0, count)
                                 }
-                                output.toByteArray()
+                                output.toByteArray() to overLimit
                             }
                         } catch (_: Exception) {
                             skipped++
                             continue
                         }
-                        if (bytes.isEmpty() || bytes.size > MAX_FILE_BYTES) {
+                        val bytes = readResult.first
+                        if (readResult.second || bytes.isEmpty() || bytes.size > MAX_FILE_BYTES) {
                             skipped++
                             continue
                         }
