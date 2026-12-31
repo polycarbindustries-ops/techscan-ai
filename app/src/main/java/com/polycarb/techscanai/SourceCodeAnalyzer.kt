@@ -23,6 +23,8 @@ object SourceCodeAnalyzer {
     )
 
     fun isSupportedPath(path: String): Boolean {
+        val fileName = path.substringAfterLast('/').lowercase()
+        if (fileName in setOf("requirements.txt", "pyproject.toml", "cargo.toml", "go.mod")) return true
         val ext = path.substringAfterLast('.', "").lowercase()
         return ext in sourceExtensions
     }
