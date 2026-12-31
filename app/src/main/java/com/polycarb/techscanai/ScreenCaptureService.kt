@@ -122,13 +122,13 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private fun notification(message: String): Notification {
+    private fun notification(message: String, ongoing: Boolean = true): Notification {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("TechScan AI screen capture")
                 .setContentText(message)
                 .setSmallIcon(android.R.drawable.ic_menu_camera)
-                .setOngoing(true)
+                .setOngoing(ongoing)
                 .build()
         } else {
             @Suppress("DEPRECATION")
@@ -145,10 +145,10 @@ class ScreenCaptureService : Service() {
         if (!finished.compareAndSet(false, true)) return
         try {
             val manager = getSystemService(NotificationManager::class.java)
-            manager.notify(NOTIFICATION_ID, notification(message).also { /* completion is visible in notification */ })
+            manager.notify(NOTIFICATION_ID, notification(message, ongoing = false))
         } catch (_: Exception) {}
         cleanup()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopForeground(STOP_FOREGROUND_DETACH)
         stopSelf()
     }
 
