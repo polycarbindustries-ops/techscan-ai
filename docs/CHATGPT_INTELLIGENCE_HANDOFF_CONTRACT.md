@@ -1,0 +1,190 @@
+# TechScan AI — ChatGPT Intelligence Handoff Contract
+
+Version: 1.0  
+Status: Design baseline for implementation
+
+## 1. Product outcome
+
+TechScan AI must produce a self-contained, portable evidence package that lets a separate ChatGPT conversation understand the inspected app, game, or software project without relying on this chat's history.
+
+The package is an evidence handoff, not a claim that arbitrary closed-source software can be perfectly reconstructed. A report can be complete about what was observed while still documenting that important internals were inaccessible.
+
+## 2. Two independent quality measures
+
+Never collapse these into one percentage:
+
+1. **Package integrity** — whether every required handoff file exists, parses, has a supported schema version, and has matching hashes. This can reach 100%.
+2. **Evidence coverage** — how much of the applicable technical surface was actually observed. Calculate by domain and expose the denominator, unavailable sources, unknowns, and exclusions. Do not award coverage for inaccessible server logic, private app data, or unobserved runtime behavior.
+
+Also report:
+- Evidence-backed coverage
+- Source availability (APK only, user source project, screenshots, runtime observations, public references)
+- Verified / Probable / Unknown / Not applicable counts
+- Collection failures and skipped items
+- Redaction count and redaction policy
+- Confidence and provenance for every material claim
+
+## 3. Required ZIP layout
+
+```
+TechScanAI_<package-or-project>_<timestamp>/
+  START_HERE.md
+  MASTER_PROMPT.md
+  PACKAGE_MANIFEST.json
+  EXECUTIVE_SUMMARY.md
+  EVIDENCE_REPORT.md
+  evidence/
+    evidence.json
+    evidence.jsonl
+    unknowns.json
+    collection-log.json
+  app/
+    app-identity.json
+    android-manifest-summary.json
+    permissions.csv
+    components.csv
+    apk-inventory.csv
+    native-libraries.csv
+    signing-and-build-metadata.json
+  architecture/
+    framework-fingerprints.json
+    dependency-inventory.json
+    module-map.json
+    entry-points.json
+    routes-and-screens.json
+    call-graph.json
+  source/
+    source-inventory.csv
+    source-analysis.json
+    source-findings.json
+    source-tree.txt
+    excerpts/                 # optional, user-approved, redacted
+  behavior/
+    screen-catalog.json
+    interaction-flows.json
+    observations.md
+    screenshots/              # optional, user-selected
+  runtime/
+    measurements.json
+    crashes-and-errors.json
+  research/
+    sources.json
+    research-notes.md
+  security/
+    review-findings.json
+    redaction-summary.json
+  integrity/
+    SHA256SUMS.txt
+    validation-report.json
+```
+
+Files that do not apply must be marked NOT_APPLICABLE in the manifest rather than silently omitted. Large raw files and full source trees are optional and require user choice; the default package should prioritize compact, high-value summaries and line-referenced evidence.
+
+## 4. Evidence record contract
+
+Each evidence record must include:
+
+- `id`: stable identifier within this package
+- `claim`: concise factual statement
+- `status`: VERIFIED, PROBABLE, UNKNOWN, NOT_APPLICABLE
+- `domain`: identity, manifest, binary, framework, source, architecture, behavior, runtime, network, privacy, security, research
+- `source_type`: PackageManager, APK_ENTRY, MANIFEST, SOURCE_FILE, USER_OBSERVATION, DEVICE_MEASUREMENT, PUBLIC_WEB, TOOL_DERIVED
+- `source_locator`: package, path, line range, screen ID, timestamp, or URL
+- `method`: exact collection or inference method
+- `confidence`: 0..1, only when meaningful; do not invent numeric confidence
+- `collected_at`: ISO-8601 timestamp
+- `tool_version`: collector/schema version
+- `limitations`: what this evidence does not establish
+- `redacted`: boolean and redaction reason if true
+
+A heuristic SDK filename is PROBABLE. A directly read package entry name is VERIFIED as a filename only, not proof that the SDK is active. A requested permission is VERIFIED as declared, not proof of runtime use.
+
+## 5. Source-code intelligence pipeline
+
+Use a staged, read-only pipeline:
+
+1. **Discover** — enumerate user-selected source files and readable package assets with strict archive/file/byte limits.
+2. **Classify** — detect language, generated/minified status, encoding, likely role, and framework.
+3. **Parse** — use language-aware parsers where available; record parser/version/errors. Regex-only findings must be labeled heuristic.
+4. **Index** — build file tree, symbols, imports, declarations, package/module references, routes, UI labels, resources, and configuration references.
+5. **Relate** — build an evidence-backed module/dependency graph. Add call edges only when parser evidence supports them. Never fabricate a complete call graph.
+6. **Review** — identify security and quality review points with exact file/line references and false-positive cautions.
+7. **Reconstruct** — propose architecture and pseudocode from observed evidence. Mark every inferred element PROBABLE or UNKNOWN and link it to supporting evidence.
+8. **Validate** — compare predictions against observed screens, tests, runtime measurements, and source references where authorized.
+
+For APK-only inputs, distinguish:
+- Original source: usually unavailable.
+- Decompiled representation: generated approximation, not original formatting/comments/build intent.
+- Native binaries: metadata or disassembly/decompilation may be incomplete and architecture-specific.
+- Obfuscated code: symbol names and control flow may be degraded.
+- Inferred behavior: a hypothesis until corroborated.
+
+Do not execute imported code automatically. Do not bypass platform sandboxing, authentication, DRM, or access controls. Do not access private app data or unauthorized services.
+
+## 6. Code prediction rules
+
+Prediction is a separate artifact, never mixed into observed source:
+
+- `predictions.json` records each proposed component, behavior, or pseudocode item.
+- Every prediction links to evidence IDs and states assumptions.
+- Include alternative explanations where evidence is ambiguous.
+- Confidence is calibrated from corroboration, not from model fluency.
+- No prediction is labeled VERIFIED unless independently observed or tested.
+- Generated implementation suggestions must be original designs, not presented as recovered proprietary source.
+
+## 7. ChatGPT handoff prompt behavior
+
+MASTER_PROMPT.md must instruct ChatGPT to:
+
+1. Read START_HERE.md and PACKAGE_MANIFEST.json first.
+2. Validate package version and integrity report.
+3. Read the executive summary and evidence report.
+4. Build a system map: app layers, modules, data flow, screens, dependencies, external services and runtime boundaries.
+5. Separate verified facts, probable inferences, unknowns and not-applicable areas.
+6. Identify contradictions and missing evidence before proposing implementation.
+7. Explain what can and cannot be reconstructed from this package.
+8. Produce an implementation-ready technical specification for an original improved product.
+9. Provide module-by-module build plan, data models, APIs, UI flows, security requirements and test matrix.
+10. Cite evidence IDs and source locators for every important conclusion.
+11. Ask only for missing evidence that materially blocks the next engineering decision.
+12. Never invent unseen source code, backend behavior, credentials, API contracts, or test results.
+
+The prompt must include a clear instruction that ChatGPT should not claim full understanding merely because the archive is valid.
+
+## 8. Online research mode
+
+Online research is opt-in and public-source-only. Prefer official documentation, public source repositories, package registries, release notes, public issue trackers and security advisories. Save title, publisher, URL, retrieval timestamp, relevant claim and source reliability notes.
+
+Do not upload private source, APKs, screenshots, personal data, tokens or local evidence to a remote service automatically. No private endpoint probing, credential harvesting, authentication bypass, or access-control evasion.
+
+## 9. Validation gates
+
+A package may be marked READY_FOR_CHATGPT only when:
+
+- Manifest and schema versions are present.
+- All required files are present or explicitly NOT_APPLICABLE.
+- JSON files parse successfully.
+- CSV files have stable headers and escaped fields.
+- Every evidence ID is unique and referenced IDs resolve.
+- Every claim has status, method and source locator or a stated reason it lacks one.
+- Secret-like values are redacted from reports and excerpts.
+- SHA-256 hashes match.
+- The master prompt and START_HERE instructions are included.
+- Unknowns and collection failures are visible.
+- No claim says 100% app reconstruction unless a defined and independently verified scope genuinely supports it.
+
+## 10. Implementation order
+
+1. Versioned evidence schema and manifest.
+2. Safe readable APK asset extraction and content analysis.
+3. Source inventory, parser adapters and symbol/module index.
+4. Architecture and dependency graph with provenance.
+5. Coverage calculator and unknowns register.
+6. ChatGPT handoff ZIP exporter and integrity validator.
+7. Screenshots, interaction-flow and runtime evidence.
+8. Optional public online research with citations.
+9. Fixture-based tests, CI checks and device acceptance.
+
+## 11. Success definition
+
+The package succeeds when a fresh ChatGPT session can identify the target, explain the evidence-backed architecture, distinguish facts from hypotheses, enumerate unknowns, and produce a defensible original implementation plan without needing the previous conversation. This is the operational definition of a high-quality handoff; it is not a promise of perfect reverse engineering.
