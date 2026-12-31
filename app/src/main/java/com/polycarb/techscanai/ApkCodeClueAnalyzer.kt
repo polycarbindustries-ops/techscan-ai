@@ -44,24 +44,26 @@ object ApkCodeClueAnalyzer {
                     val entries = zip.entries()
                     while (entries.hasMoreElements() && clues.size < MAX_TOTAL_CLUES) {
                         val entry = entries.nextElement()
-                        if (entry.isDirectory) continue
-                        val lower = entry.name.lowercase()
-                        when {
-                            lower.matches(Regex(""".*classes(\d*)\.dex""")) -> {
-                                if (entry.size !in 112..MAX_DEX_BYTES.toLong()) { skipped++; continue }
-                                val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_DEX_BYTES) }
-                                if (bytes == null) { skipped++; continue }
-                                val before = clues.size
-                                val parsed = extractDexStrings(role, entry.name, bytes, clues)
-                                if (parsed) dexParsed++ else skipped++
-                                if (clues.size == before && !parsed) skipped++
-                            }
-                            lower.endsWith(".so") -> {
-                                val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_NATIVE_SAMPLE_BYTES) }
-                                if (bytes == null) { skipped++; continue }
-                                val before = clues.size
-                                extractNativeStrings(role, entry.name, bytes, clues)
-                                if (clues.size > before) nativeSampled++
+                        if (!entry.isDirectory) {
+                            val lower = entry.name.lowercase()
+                            when {
+                                lower.matches(Regex(""" .*classes(\\d*)\\.dex""".trim())) -> {
+                                    if (entry.size in 112..MAX_DEX_BYTES.toLong()) {
+                                        val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_DEX_BYTES) }
+                                        if (bytes != null) {
+                                            val parsed = extractDexStrings(role, entry.name, bytes, clues)
+                                            if (parsed) dexParsed++ else skipped++
+                                        } else skipped++
+                                    } else skipped++
+                                }
+                                lower.endsWith(".so") -> {
+                                    val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_NATIVE_SAMPLE_BYTES) }
+                                    if (bytes != null) {
+                                        val before = clues.size
+                                        extractNativeStrings(role, entry.name, bytes, clues)
+                                        if (clues.size > before) nativeSampled++
+                                    } else skipped++
+                                }
                             }
                         }
                     }
