@@ -15,6 +15,7 @@ object FinalReportValidator {
         "DEX / NATIVE BINARY INVENTORY",
         "DEX / NATIVE CODE STRINGS",
         "DEX STRUCTURE AND BOUNDED SMALI-LIKE LISTING",
+        "ANDROID BINARY XML",
         "APK CODE RECOVERY STATUS",
         "Full source-code appendix status",
         "GAME RECONSTRUCTION BLUEPRINT",
