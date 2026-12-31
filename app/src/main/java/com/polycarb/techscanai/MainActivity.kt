@@ -13,6 +13,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -119,7 +121,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var masterPrompt by remember { mutableStateOf("") }
     var deepResearchPrompt by remember { mutableStateOf("") }
     var assetCollection by remember { mutableStateOf<VisualAssetCollection?>(null) }
-    var assetStatus by remember { mutableStateOf("Asset collection has not run yet.") }
+    var assetStatus by remember { mutableStateOf("No assets collected yet.") }
     var assetCollecting by remember { mutableStateOf(false) }
     var isScanning by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
@@ -133,7 +135,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var inspectionStatus by remember { mutableStateOf("Open the target app to inspect visible screens; return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
-    var screenshotStatus by remember { mutableStateOf("No screenshot evidence attached. Import only a screenshot you reviewed and intend to share.") }
+    var screenshotStatus by remember { mutableStateOf("No screenshot attached. Import only a screenshot you've reviewed and intend to share.") }
     var researchPackAuditReport by remember { mutableStateOf("Research pack integrity has not been checked yet.") }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
@@ -636,10 +638,10 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached")).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
-        status = "Scan completed for ${app.label}. Source appendix (if imported), DEX structure, bounded Smali-like listing, native clues, inventories and evidence coverage included."
+        status = "Scan complete for ${app.label}. Includes: source appendix (if imported), DEX structure, bounded Smali-like listing, native clues, inventories, and evidence coverage."
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("TechScan AI", style = MaterialTheme.typography.headlineMedium)
         Text("Offline-first technical evidence collector")
         Spacer(Modifier.height(12.dp))
@@ -653,7 +655,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         }
         Text(sourceStatus, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { screenshotPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) {
-            Text("Import reviewed screenshot into evidence bundle")
+            Text("Import reviewed screenshot")
         }
         Text(screenshotStatus, style = MaterialTheme.typography.bodySmall)
         if (screenshotEvidence != null) {
@@ -675,10 +677,10 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 Text("Export CLEAN-ROOM AI SPECIFICATION PROMPT (.txt)")
             }
         }
-        Text(status, style = MaterialTheme.typography.bodySmall)
         if (selected == null) {
+            Text(status, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, label = { Text("Search installed apps") }, modifier = Modifier.fillMaxWidth())
-            LazyColumn(Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 500.dp)) {
                 items(apps.filter { it.label.contains(query, true) || it.packageName.contains(query, true) }) { app ->
                     Column(Modifier.fillMaxWidth().clickable { selected = app }.padding(vertical = 10.dp)) {
                         Text(app.label, style = MaterialTheme.typography.titleMedium)
@@ -690,6 +692,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         } else {
             Text("Selected: ${selected!!.label}", style = MaterialTheme.typography.titleLarge)
             Text(selected!!.packageName, style = MaterialTheme.typography.bodySmall)
+            Text(status, style = MaterialTheme.typography.bodySmall)
+            if (isScanning) { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             OutlinedButton(onClick = {
                 val target = selected!!
                 val launchIntent = pm.getLaunchIntentForPackage(target.packageName)
@@ -709,9 +713,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             OutlinedButton(onClick = {
                 val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 captureConsent.launch(manager.createScreenCaptureIntent())
-            }, modifier = Modifier.fillMaxWidth()) { Text("Capture one visible screen (Android consent)") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Capture visible screen") }
             Text(captureStatus, style = MaterialTheme.typography.bodySmall)
-            Text("Warning: capture may include private screen content. Check the target screen first and review the PNG before sharing. Some apps block screenshots.", style = MaterialTheme.typography.bodySmall)
+            Text("Warning: Capture may include private screen content. Check the target screen first and review the PNG before sharing. Some apps block screenshots.", style = MaterialTheme.typography.bodySmall)
             Button(
                 onClick = {
                     val target = selected ?: return@Button
