@@ -24,7 +24,7 @@ object EvidenceContradictionAnalyzer {
             if (candidates.size >= MAX_FINDINGS) return@groupLoop
             val records = group.take(100)
             rules.forEach ruleLoop@ { rule ->
-                if (candidates.size >= MAX_FINDINGS) return@forEach
+                if (candidates.size >= MAX_FINDINGS) return@ruleLoop
                 val positive = records.filter { hasPolarity(it.claim, rule.positive, rule.negative) == 1 }
                 val negative = records.filter { hasPolarity(it.claim, rule.positive, rule.negative) == -1 }
                 if (positive.isNotEmpty() && negative.isNotEmpty()) {
