@@ -2,7 +2,7 @@ package com.polycarb.techscanai
 import org.junit.Assert.*
 import org.junit.Test
 class EvidenceContradictionAnalyzerTest {
- private fun e(id:String,claim:String)=EvidenceLedgerEntry(id,"Permission","permission status",if(claim.startsWith("not "))"PROBABLE" else "VERIFIED","AndroidManifest.xml","android.permission.CAMERA","manifest parser","2026-12-31","MEDIUM")
+ private fun e(id:String,claim:String)=EvidenceLedgerEntry(id,"Permission",claim,if(claim.contains("not requested"))"PROBABLE" else "VERIFIED","AndroidManifest.xml","android.permission.CAMERA","manifest parser","2026-12-31","MEDIUM")
  @Test fun flagsOpposingClaimsAtSameLocator() {
   val r=EvidenceContradictionAnalyzer.buildReport(listOf(e("A","camera permission requested"),e("B","camera permission not requested")))
   assertTrue(r, r.contains("Contradiction candidates: 1"))
