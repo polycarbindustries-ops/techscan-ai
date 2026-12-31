@@ -48,32 +48,32 @@ object SourceCodeAnalyzer {
             lines.forEachIndexed { index, raw ->
                 val line = raw.take(500)
                 val n = index + 1
-                if (Regex("""\\b(class|interface|object|fun|function|def|fn|struct|enum|type)\\s+[A-Za-z_][A-Za-z0-9_]*""").containsMatchIn(line)) declarations++
-                if (Regex("""^\\s*(import|from|using|require\\s*\\(|#include)\\b""").containsMatchIn(line)) imports++
+                if (Regex("""\b(class|interface|object|fun|function|def|fn|struct|enum|type)\s+[A-Za-z_][A-Za-z0-9_]*""").containsMatchIn(line)) declarations++
+                if (Regex("""^\s*(import|from|using|require\s*\(|#include)\b""").containsMatchIn(line)) imports++
                 if (Regex("""TODO|FIXME|XXX""", RegexOption.IGNORE_CASE).containsMatchIn(line)) todoCount++
 
                 fun add(severity: String, rule: String, evidence: String, explanation: String) {
                     findings.add(Finding(severity, "PROBABLE", rule, file.path, n, evidence, explanation))
                 }
 
-                if (Regex("""(?i)(api[_-]?key|secret|password|passwd|access[_-]?token)\\s*[:=]\\s*['"][^'"]{8,}['"]""").containsMatchIn(line)) {
+                if (Regex("""(?i)(api[_-]?key|secret|password|passwd|access[_-]?token)\s*[:=]\s*['"][^'"]{8,}['"]""").containsMatchIn(line)) {
                     add("HIGH", "Possible hard-coded credential", "Credential-like assignment detected; value withheld.", "Code mein credential jaisa fixed value dikh raha hai. Agar real secret hai to use source control se hata kar secure secret storage mein rakhein. Pattern false positive bhi ho sakta hai.")
                 }
                 if (Regex("""https?://""", RegexOption.IGNORE_CASE).containsMatchIn(line) &&
                     !Regex("""https://""", RegexOption.IGNORE_CASE).containsMatchIn(line) &&
-                    !Regex("""localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0""", RegexOption.IGNORE_CASE).containsMatchIn(line)) {
+                    !Regex("""localhost|127\.0\.0\.1|0\.0\.0\.0""", RegexOption.IGNORE_CASE).containsMatchIn(line)) {
                     add("MEDIUM", "Plain HTTP URL", "An http:// URL appears in source.", "Plain HTTP connection transit mein encryption provide nahi karti. Confirm karein ki endpoint public/test-only nahi hai aur HTTPS available hai.")
                 }
-                if (Regex("""(?i)javaScriptEnabled\\s*=\\s*true""").containsMatchIn(line)) {
+                if (Regex("""(?i)javaScriptEnabled\s*=\s*true""").containsMatchIn(line)) {
                     add("MEDIUM", "WebView JavaScript enabled", "JavaScript-enabled WebView setting detected.", "WebView JavaScript tabhi enable karein jab zaroori ho; untrusted content, unsafe bridges aur navigation restrictions ka review karein.")
                 }
-                if (Regex("""(?i)Runtime\\.getRuntime\\(\\)\\.exec|ProcessBuilder\\s*\\(""").containsMatchIn(line)) {
+                if (Regex("""(?i)Runtime\.getRuntime\(\)\.exec|ProcessBuilder\s*\(""").containsMatchIn(line)) {
                     add("MEDIUM", "Process execution API", "A process-launch API is referenced.", "App external process start kar sakta hai. Inputs trusted aur validated hain ya nahi, aur platform restrictions kya hain, review karein.")
                 }
-                if (Regex("""(?i)innerHTML\\s*=""").containsMatchIn(line)) {
+                if (Regex("""(?i)innerHTML\s*=""").containsMatchIn(line)) {
                     add("MEDIUM", "HTML injection review point", "A direct innerHTML assignment appears.", "Agar assigned content untrusted user input hai to HTML/script injection ka risk ho sakta hai. Context aur sanitization manually verify karein.")
                 }
-                if (Regex("""(?i)(SELECT|UPDATE|DELETE|INSERT)\\b.*['"]\\s*\\+|\\+\\s*.*['"]\\s*(WHERE|AND|OR)\\b""").containsMatchIn(line)) {
+                if (Regex("""(?i)(SELECT|UPDATE|DELETE|INSERT)\b.*['"]\s*\+|\+\s*.*['"]\s*(WHERE|AND|OR)\b""").containsMatchIn(line)) {
                     add("MEDIUM", "Possible SQL string concatenation", "SQL-like statement and concatenation appear on one line.", "SQL query string concatenation user input ke saath unsafe ho sakti hai. Parameterized queries prefer karein; static pattern akela vulnerability prove nahi karta.")
                 }
             }
