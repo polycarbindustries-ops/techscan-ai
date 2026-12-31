@@ -641,7 +641,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                         withContext(Dispatchers.Main) {
                             assetCollection = result
                             assetStatus = "Collected ${result.assets.size} asset(s); ${result.skipped} skipped; ${result.duplicates} duplicate(s). Unknown rights remain quarantined."
-                            if (report.isNotBlank()) report += "\\n\\n" + result.report
+                            if (report.isNotBlank()) report += "\n\n" + result.report
                             assetCollecting = false
                         }
                     } catch (e: Exception) {
