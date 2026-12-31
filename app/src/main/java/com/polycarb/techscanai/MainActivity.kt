@@ -210,6 +210,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        val dexDisassembly = ApkDexDisassembler.analyze(app.apkPath, app.splitApkPaths)
         val coverage = EvidenceCoverageCalculator.calculate(
             hasIdentity = app.packageName.isNotBlank(),
             componentCount = packageMetadataAnalysis.components.size,
@@ -278,7 +279,7 @@ ${if (sourceReport.isNotBlank()) "AUTHORIZED SOURCE APPENDIX INCLUDED in the sou
 
 ## APK CODE RECOVERY STATUS — HONEST LIMITS
 - Original source files recovered from installed APK: NOT RECOVERED.
-- DEX: archive inventory, hashes and bounded string-table constants only; no Java/Kotlin source decompilation, method reconstruction, call graph or control-flow recovery.
+- DEX: archive inventory, hashes, string constants, class/method descriptors and bounded Smali-like opcode/reference/literal listings; not original Java/Kotlin source and not a complete call graph.
 - Native libraries: archive inventory, hashes and bounded printable strings only; no native disassembly or decompilation.
 - Android resources: readable packaged text assets and filenames are inspected; complete binary resource-table decoding is not performed.
 - If the user supplies authorized original source, the accepted supported files are included in the source appendix. This is the only current route for full readable source text.
@@ -312,7 +313,7 @@ ChatGPT must fill each row from the evidence above and preserve the status. If e
 - App identity / requested permissions: Android PackageManager metadata.
 - Components / signing / grant flags: PackageManager; signing fingerprint is not independent publisher verification.
 - APK text files: bounded ZIP-entry reads; complete accepted decoded text is included in a redacted appendix; SHA-256 hashes identify original observed bytes; heuristic clues are PROBABLE.
-- DEX/native files: ZIP inventory and SHA-256; bounded DEX string-table and native printable-string extraction only; no decompilation, disassembly or execution.
+- DEX/native files: ZIP inventory and SHA-256; bounded DEX string-table extraction plus structural/method opcode listing; native printable-string extraction only; no original-source recovery or code execution.
 - Framework/SDK clues: filename-based heuristics only; presence does not prove active use.
 - Manual observations: user-supplied and not independently verified.
 - Source import: independently selected authorized text files; file inventory, SHA-256 and full code appendix are included after heuristic secret redaction; not assumed to match the installed package.
@@ -340,7 +341,7 @@ Never invent inaccessible backend behavior, unseen source, runtime results, API 
 ## Unknowns and evidence gaps
 - Runtime execution paths, screen transitions and performance were not instrumented.
 - Private application data and remote server implementation were not inspected.
-- DEX bytecode and native libraries were inventoried; bounded strings were extracted, but methods, control flow, native instructions and original source were not recovered.
+- DEX bytecode: bounded class/method metadata and Smali-like opcode listings are included. This is not original Java/Kotlin source, a full call graph, or complete control-flow reconstruction. Native libraries remain inventory/printable-string evidence only.
 - Filename fingerprints can be stale, unused, bundled or misleading.
 - Imported source is not cryptographically linked to the installed APK.
 
@@ -357,7 +358,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
 """.trimIndent()
         val evidence = JSONObject().put("schema_version", "1.2")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("architecture_indicators", JSONArray(architecture.distinct()))
@@ -376,6 +377,14 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                     .put("apk_role", clue.apkRole).put("entry_path", clue.entryPath)
                     .put("kind", clue.kind).put("value", clue.value) }))
                 .put("report", codeClues.report))
+            .put("dex_disassembly", JSONObject()
+                .put("dex_files_parsed", dexDisassembly.dexFilesParsed)
+                .put("classes_read", dexDisassembly.classesRead)
+                .put("methods_read", dexDisassembly.methodsRead)
+                .put("instructions_read", dexDisassembly.instructionsRead)
+                .put("skipped", dexDisassembly.skipped)
+                .put("truncated", dexDisassembly.truncated)
+                .put("report", dexDisassembly.report))
             .put("binary_inventory", JSONObject()
                 .put("dex_count", binaryInventory.dexCount)
                 .put("native_count", binaryInventory.nativeCount)
