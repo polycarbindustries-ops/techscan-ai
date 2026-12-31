@@ -5,7 +5,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.io.ByteArrayInputStream
 
 class ApkVisualAssetCollectorTest {
     @Test
@@ -19,7 +21,7 @@ class ApkVisualAssetCollectorTest {
             val result = ApkVisualAssetCollector.collect(apk.absolutePath, verifiedPublicDomainOrCc0Paths = setOf("assets/models/hero.glb", "res/drawable/splash.png"))
             assertEquals(2, result.assets.size)
             assertTrue(result.report.contains("hero.glb"))
-            assertTrue(result.report.contains("EXTRACTED"))
+            assertTrue(archiveText(result.archive, "manifest.json").contains("\\"extraction_status\\": \\"EXTRACTED\\""))
             assertTrue(result.archive.isNotEmpty())
         } finally {
             apk.delete()
@@ -69,11 +71,19 @@ class ApkVisualAssetCollectorTest {
             assertEquals(2, result.assets.size)
             assertTrue(result.assets.all { it.licenseStatus == "UNVERIFIED_QUARANTINE" })
             assertTrue(result.assets.all { it.stockPath.startsWith("UNVERIFIED/") })
-            assertTrue(result.report.contains("UNVERIFIED quarantine: 2"))
+            assertTrue(result.report.contains("Unverified quarantine: 2"))
             assertTrue(result.archive.isNotEmpty())
         } finally {
             apk.delete()
         }
+    }
+
+    private fun archiveText(bytes: ByteArray, name: String): String? = ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: return@use null
+            if (entry.name == name) return@use zip.readBytes().toString(Charsets.UTF_8)
+        }
+        null
     }
 
     private fun archive(vararg entries: Pair<String, ByteArray>): File {
