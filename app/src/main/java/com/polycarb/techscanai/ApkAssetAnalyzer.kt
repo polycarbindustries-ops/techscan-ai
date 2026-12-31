@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 
-data class ApkTextFile(val apkRole: String, val path: String, val bytes: Int, val sha256: String, val lines: Int, val language: String)
+data class ApkTextFile(val apkRole: String, val path: String, val bytes: Int, val sha256: String, val lines: Int, val language: String, val content: String)
 data class ApkAssetAnalysis(
     val files: List<ApkTextFile>, val observations: List<String>,
     val skipped: Int, val truncated: Int, val totalBytes: Long, val containersInspected: Int, val report: String
@@ -73,7 +73,7 @@ object ApkAssetAnalyzer {
                         val text = bytes.toString(Charsets.UTF_8)
                         if (text.contains('\uFFFD')) skipped++ else inspectText(role, path, text, observations)
                         total += bytes.size
-                        files.add(ApkTextFile(role, path, bytes.size, sha256(bytes), text.lines().size, language(ext)))
+                        files.add(ApkTextFile(role, path, bytes.size, sha256(bytes), text.lines().size, language(ext), redactText(text)))
                     }
                 }
             } catch (e: Exception) {
@@ -95,6 +95,33 @@ object ApkAssetAnalyzer {
             if (secretPattern.containsMatchIn(line)) {
                 val key = secretPattern.find(line)?.groupValues?.getOrNull(1) ?: "credential"
                 out.add("POSSIBLE_SECRET PROBABLE $source key=$key value=[REDACTED]")
+            }
+        }
+    }
+
+    private fun redactText(source: String): String {
+        var inPrivateKey = false
+        val quotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)(["']?\s*[:=]\s*["'])[^"']{4,}(["'])""")
+        val unquotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token)(\s*[:=]\s*)[^\s,;]{12,}""")
+        val bearer = Regex("""(?i)(authorization\s*:\s*bearer\s+)[A-Za-z0-9._~-]{12,}""")
+        val querySecret = Regex("""(?i)([?&](?:token|key|secret|password|auth)=)[^&\s]+""")
+        return source.lines().joinToString("\n") { line ->
+            when {
+                line.contains("-----BEGIN", ignoreCase = true) && line.contains("PRIVATE KEY", ignoreCase = true) -> {
+                    inPrivateKey = true
+                    "[REDACTED PRIVATE KEY BLOCK]"
+                }
+                inPrivateKey && line.contains("-----END", ignoreCase = true) -> {
+                    inPrivateKey = false
+                    "[END REDACTED PRIVATE KEY BLOCK]"
+                }
+                inPrivateKey -> "[REDACTED PRIVATE KEY CONTENT]"
+                else -> {
+                    var safe = quotedSecret.replace(line) { it.groupValues[1] + "[REDACTED]" + it.groupValues[3] }
+                    safe = unquotedSecret.replace(safe) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+                    safe = bearer.replace(safe) { it.groupValues[1] + "[REDACTED]" }
+                    querySecret.replace(safe) { it.groupValues[1] + "[REDACTED]" }
+                }
             }
         }
     }
@@ -133,6 +160,15 @@ object ApkAssetAnalyzer {
             appendLine()
             appendLine("FILE INVENTORY")
             files.forEach { appendLine(it.apkRole + " | " + it.path + " | " + it.language + " | " + it.bytes + " bytes | " + it.lines + " lines | SHA256=" + it.sha256) }
+            appendLine()
+            appendLine("[FULL READABLE APK TEXT APPENDIX — ORIGINAL BYTES HASHED, LIKELY SECRETS REDACTED]")
+            appendLine("Complete decoded text content for every accepted readable APK text entry follows. This includes packaged HTML/JS/CSS/config/XML/text where present; it is not a decompiled DEX source listing.")
+            files.forEach {
+                appendLine()
+                appendLine("===== APK TEXT FILE: " + it.apkRole + ":" + it.path + " =====")
+                appendLine(it.content)
+                appendLine("===== END APK TEXT FILE =====")
+            }
             appendLine()
             appendLine("STATIC CONTENT CLUES — PROBABLE, NOT PROOF")
             if (observations.isEmpty()) appendLine("No configured clue patterns matched in successfully decoded text.")
