@@ -109,4 +109,24 @@ class EvidenceBundleExporterTest {
         assertFalse(imagePath.contains("../"))
         assertManifestHashes(entries)
     }
+
+    @Test
+    fun screenshotManifestHashUsesArchivedBytesNotCallerSuppliedHash() {
+        val imageBytes = byteArrayOf(9, 8, 7, 6)
+        val screenshot = ScreenshotEvidence(
+            fileName = "hash-check.png",
+            mimeType = "image/png",
+            bytes = imageBytes,
+            sha256 = "incorrect-caller-supplied-hash",
+            addedAtUtc = "2026-12-31T00:00:00Z"
+        )
+
+        val entries = unzip(EvidenceBundleExporter.build("r", "{}", "c", "p", screenshot))
+        val manifest = JSONObject(String(entries.getValue("manifest.json"), Charsets.UTF_8))
+        val metadata = manifest.getJSONObject("screenshot")
+
+        assertEquals(sha256(imageBytes), metadata.getString("sha256"))
+        assertManifestHashes(entries)
+    }
+
 }
