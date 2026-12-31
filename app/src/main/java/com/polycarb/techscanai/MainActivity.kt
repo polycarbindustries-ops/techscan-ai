@@ -28,6 +28,9 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 
 private const val MAX_SOURCE_INPUT_BYTES = 20 * 1024 * 1024
@@ -58,10 +61,16 @@ data class InstalledApp(val label: String, val packageName: String, val version:
 class MainActivity : ComponentActivity() {
     private var exportText by mutableStateOf("")
     private var exportZipBytes by mutableStateOf<ByteArray?>(null)
+    private var exportAssetZipBytes by mutableStateOf<ByteArray?>(null)
     private val zipDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val bytes = exportZipBytes
         if (uri != null && bytes != null) contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
         exportZipBytes = null
+    }
+    private val assetZipDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val bytes = exportAssetZipBytes
+        if (uri != null && bytes != null) contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+        exportAssetZipBytes = null
     }
     private val jsonDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) } }
     private val csvDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) } }
@@ -83,14 +92,18 @@ class MainActivity : ComponentActivity() {
         }, onExportZip = { bytes ->
             exportZipBytes = bytes
             zipDocument.launch("TechScanAI-evidence-bundle.zip")
+        }, onExportAssetZip = { bytes ->
+            exportAssetZipBytes = bytes
+            assetZipDocument.launch("TechScanAI-asset-stock.zip")
         }) } }
     }
 }
 
 @Composable
-fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) -> Unit) {
+fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) -> Unit, onExportAssetZip: (ByteArray) -> Unit) {
     val context = LocalContext.current
     val pm = context.packageManager
+    val scope = rememberCoroutineScope()
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<InstalledApp?>(null) }
@@ -99,6 +112,9 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var csvReport by remember { mutableStateOf("") }
     var masterPrompt by remember { mutableStateOf("") }
     var deepResearchPrompt by remember { mutableStateOf("") }
+    var assetCollection by remember { mutableStateOf<VisualAssetCollection?>(null) }
+    var assetStatus by remember { mutableStateOf("Asset collection has not run yet.") }
+    var assetCollecting by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
     var observations by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
@@ -615,6 +631,35 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text(captureStatus, style = MaterialTheme.typography.bodySmall)
             Text("Warning: capture may include private screen content. Check the target screen first and review the PNG before sharing. Some apps block screenshots.", style = MaterialTheme.typography.bodySmall)
             Button(onClick = { scan(selected!!) }, modifier = Modifier.fillMaxWidth()) { Text("Scan technical evidence") }
+            OutlinedButton(onClick = {
+                val target = selected!!
+                assetCollecting = true
+                assetStatus = "Collecting supported visual assets locally..."
+                scope.launch(Dispatchers.IO) {
+                    try {
+                        val result = ApkVisualAssetCollector.collect(target.apkPath, target.splitApkPaths)
+                        withContext(Dispatchers.Main) {
+                            assetCollection = result
+                            assetStatus = "Collected ${result.assets.size} asset(s); ${result.skipped} skipped; ${result.duplicates} duplicate(s). Unknown rights remain quarantined."
+                            if (report.isNotBlank()) report += "\n\n" + result.report
+                            assetCollecting = false
+                        }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) {
+                            assetStatus = "Asset collection failed: " + e.javaClass.simpleName
+                            assetCollecting = false
+                        }
+                    }
+                }
+            }, enabled = !assetCollecting, modifier = Modifier.fillMaxWidth()) {
+                Text(if (assetCollecting) "Collecting assets..." else "Collect visual assets (GLB / GLTF / images / KTX)")
+            }
+            Text(assetStatus, style = MaterialTheme.typography.bodySmall)
+            if (assetCollection != null) {
+                OutlinedButton(onClick = { onExportAssetZip(assetCollection!!.archive) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Export Smart Asset Stock ZIP")
+                }
+            }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
