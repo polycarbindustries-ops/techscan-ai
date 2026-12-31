@@ -16,7 +16,7 @@ Google-owned/system apps are filtered from the installed-app picker using packag
 - TXT/JSON report export through Android's document picker
 
 ## Build
-Open this repository in Android Studio (or use the GitHub Actions workflow) and run `./gradlew assembleDebug`.
+Open this repository in Android Studio and run the `assembleDebug` Gradle task, or use the GitHub Actions workflow to build the APK.
 
 The GitHub Actions workflow builds a debug APK on pushes and pull requests to `main`.
 
