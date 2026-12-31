@@ -281,6 +281,23 @@ ${sourceReport.ifBlank { "NOT PROVIDED. No user-selected source project was impo
 ## Reconstruction hypotheses — NOT VERIFIED
 Use only observed PROBABLE clues to form testable hypotheses. Do not invent missing classes, call graphs, APIs, server behavior, game rules or original source. Cite supporting file paths and list alternative explanations.
 
+## CHATGPT ONE-PASS RECONSTRUCTION AND BUILD DIRECTIVE
+
+This report is intended to support one-pass engineering. Read the complete report and all attached supporting evidence before designing. Do not ask routine clarification questions. If a detail is missing but does not block a safe, playable implementation, choose a sensible, genre-appropriate default and record it in an ASSUMPTIONS register with rationale and confidence. Never present an assumption as an observed fact.
+
+For a game target:
+1. Extract every observed game clue: genre, camera/view, board/world layout, player count, controls, rules, turns, entities, UI screens, progression, scoring, win/loss states, animation/audio cues, online/multiplayer indicators, monetization indicators, assets, engine and platform constraints.
+2. Create a feature/evidence matrix with VERIFIED, PROBABLE, UNKNOWN and ASSUMED labels, tied to evidence paths or explicitly marked as assumptions.
+3. Resolve non-blocking unknowns autonomously using coherent defaults that produce a complete, enjoyable, playable game. Prefer robust simple mechanics over elaborate unsupported invention.
+4. Build an ORIGINAL implementation. Do not copy proprietary source, reuse protected assets, reproduce branding, or claim exact fidelity where evidence is missing. Use original placeholder art/audio where needed.
+5. Deliver working source and project files, not just a proposal or pseudocode. Implement the core loop, input, game state, rules, UI, feedback, win/restart flow and responsive layout.
+6. Run available builds/tests, fix errors, and report exact verified commands/results. If the environment cannot build the target, state the blocker and provide complete files plus precise next steps.
+7. Finish with acceptance checks, implemented-vs-assumed features, known limitations and run instructions.
+
+For non-game software, use the same one-pass approach for the relevant workflow: infer non-blocking defaults, build an original working implementation, validate it and document assumptions. Ask only when a missing fact makes safe or technically meaningful progress impossible; otherwise proceed without interrupting the user.
+
+Never invent inaccessible backend behavior, unseen source, runtime results, API contracts or successful tests. A valid report structure is not proof of complete target understanding.
+
 ## Unknowns and evidence gaps
 - Runtime execution paths, screen transitions and performance were not instrumented.
 - Private application data and remote server implementation were not inspected.
@@ -353,7 +370,7 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
         jsonReport = evidence.toString(2)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
-        masterPrompt = "Read the entire FINAL CHATGPT REPORT first. Confirm target identity, timestamp, sections read, evidence domains and unreadable/missing material. Build an evidence-backed architecture map. Separate VERIFIED, PROBABLE, UNKNOWN and NOT_APPLICABLE. Cite exact evidence paths/locations. Distinguish original source from decompiled approximation and heuristic predictions. List contradictions, alternatives, collection failures and gaps. Never invent call graphs, APIs, server behavior, credentials, source code or test results. Explain reconstruction limits, then propose an original improved implementation with module plan, data models, APIs, UI flows, security requirements and test matrix. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
+        masterPrompt = "ONE-PASS BUILD MODE: Read the complete FINAL CHATGPT REPORT and every attached evidence file before acting. Do not ask routine clarification questions. Confirm target identity, files actually read and unreadable files. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact paths/lines. For non-blocking gaps, choose sensible defaults, record each in an ASSUMPTIONS register with rationale, and continue. If the target is a game, extract genre, camera, rules, controls, screens, entities, progression, win/loss, assets, engine/platform and multiplayer clues; implement an ORIGINAL, complete, playable game with core loop, input, state, UI, feedback, win/restart and responsive behavior. For other software, implement its core workflow end-to-end. Deliver working project files and source, not only a plan. Use original assets/placeholders; do not copy proprietary code/assets/branding or claim unsupported fidelity. Run builds/tests where available, fix failures and state exact verified results. Never invent unseen source, backend behavior, APIs, credentials or test outcomes. Ask only if a missing fact makes safe or meaningful progress impossible; otherwise proceed. Finish with implemented-vs-assumed features, test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
         status = "Scan completed for ${app.label}. DEX/native inventory and evidence coverage included."
     }
 
