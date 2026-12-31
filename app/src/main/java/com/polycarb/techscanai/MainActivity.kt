@@ -36,6 +36,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 
+private fun formatCount(value: Int): String =
+    java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(value)
+
 private const val MAX_SOURCE_INPUT_BYTES = 20 * 1024 * 1024
 private const val MAX_SOURCE_ENTRY_BYTES = 512 * 1024
 private const val MAX_SOURCE_TOTAL_BYTES = 15 * 1024 * 1024
@@ -397,16 +400,16 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("EVIDENCE RECORDS: ${ledger.entries.size} total")
             appendLine("Verified: $verifiedEvidenceCount | Probable: $probableEvidenceCount | Unknown: $unknownEvidenceCount")
             appendLine("Analyzer outputs (counts are observed results; zero does not mean failure):")
-            appendLine("Package metadata: ${packageMetadataAnalysis.components.size} components, ${packageMetadataAnalysis.permissions.size} permissions — COMPLETED")
-            appendLine("APK ZIP inventory: ${entries.distinct().size} entries — ${if (entries.any { it.startsWith("APK inventory unavailable:") }) "PARTIAL" else "COMPLETED"}")
-            appendLine("Readable APK assets: ${readableAssetAnalysis.files.size} files, ${readableAssetAnalysis.skipped} skipped — COMPLETED")
-            appendLine("DEX/native inventory: ${binaryInventory.dexCount} DEX, ${binaryInventory.nativeCount} native libraries, ${binaryInventory.skipped} skipped — COMPLETED")
-            appendLine("DEX listing: ${dexDisassembly.classesRead} classes, ${dexDisassembly.methodsRead} methods, ${dexDisassembly.instructionsRead} instructions, ${dexDisassembly.skipped} skipped — COMPLETED")
-            appendLine("Binary XML: ${binaryXmlAnalysis.files.size} files, ${binaryXmlAnalysis.skipped} skipped — COMPLETED")
-            appendLine("Resource table: ${resourceTableAnalysis.files.size} files, ${resourceTableAnalysis.skipped} skipped — COMPLETED")
+            appendLine("Package metadata: ${formatCount(packageMetadataAnalysis.components.size)} components, ${formatCount(packageMetadataAnalysis.permissions.size)} permissions — COMPLETED")
+            appendLine("Selected APK entries (filtered file types): ${formatCount(entries.distinct().size)} — ${if (entries.any { it.startsWith("APK inventory unavailable:") }) "PARTIAL" else "COMPLETED"}")
+            appendLine("Readable APK assets: ${formatCount(readableAssetAnalysis.files.size)} files, ${formatCount(readableAssetAnalysis.skipped)} skipped — COMPLETED")
+            appendLine("DEX/native inventory: ${formatCount(binaryInventory.dexCount)} DEX, ${formatCount(binaryInventory.nativeCount)} native libraries, ${formatCount(binaryInventory.skipped)} skipped — COMPLETED")
+            appendLine("DEX listing: ${formatCount(dexDisassembly.classesRead)} classes, ${formatCount(dexDisassembly.methodsRead)} methods, ${formatCount(dexDisassembly.instructionsRead)} instructions, ${formatCount(dexDisassembly.skipped)} skipped — COMPLETED")
+            appendLine("Binary XML: ${formatCount(binaryXmlAnalysis.files.size)} files, ${formatCount(binaryXmlAnalysis.skipped)} skipped — COMPLETED")
+            appendLine("Resource table: ${formatCount(resourceTableAnalysis.files.size)} ${if (resourceTableAnalysis.files.size == 1) "file" else "files"}, ${formatCount(resourceTableAnalysis.skipped)} skipped — COMPLETED")
             appendLine("Authorized source: ${if (sourceReport.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
             appendLine("Manual observations: ${if (observations.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
-            appendLine("Visual assets: ${assetCollection?.assets?.size ?: 0} collected; ${if (assetCollection == null) "collection not run" else "collection completed"}")
+            appendLine("Visual assets: ${formatCount(assetCollection?.assets?.size ?: 0)} collected — ${if (assetCollection == null) "NOT RUN" else "COMPLETED"}")
         }.trim()
         evidenceSummary = evidenceSummaryText
         val researchGapReport = ResearchGapAnalyzer.buildReport(ledger.entries)
@@ -673,10 +676,10 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached")).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
-        status = "Scan complete for ${app.label}. Evidence records: ${ledger.entries.size} (Verified $verifiedEvidenceCount, Probable $probableEvidenceCount, Unknown $unknownEvidenceCount)."
+        status = "Scan complete for ${app.label}."
     }
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 36.dp)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 64.dp)) {
         Text("TechScan AI", style = MaterialTheme.typography.headlineMedium)
         Text("Offline-first technical evidence collector")
         Spacer(Modifier.height(12.dp))
@@ -729,7 +732,16 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text(selected!!.packageName, style = MaterialTheme.typography.bodySmall)
             Text(status, style = MaterialTheme.typography.bodySmall)
             if (evidenceSummary.isNotBlank()) {
-                Text(evidenceSummary, style = MaterialTheme.typography.bodySmall)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    evidenceSummary.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+                        Text(
+                            line,
+                            style = if (line.startsWith("EVIDENCE RECORDS") || line.startsWith("Analyzer outputs"))
+                                MaterialTheme.typography.titleSmall
+                            else MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
             }
             if (isScanning) { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             OutlinedButton(onClick = {
@@ -746,14 +758,14 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                         inspectionStatus = "Could not open target app: " + e.javaClass.simpleName
                     }
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Open target app — manual inspection") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Open target app for manual inspection") }
             Text(inspectionStatus, style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = {
                 val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 captureConsent.launch(manager.createScreenCaptureIntent())
             }, modifier = Modifier.fillMaxWidth()) { Text("Capture visible screen") }
             Text(captureStatus, style = MaterialTheme.typography.bodySmall)
-            Text("Warning: Capture may include private screen content. Check the target screen first and review the PNG before sharing. Some apps block screenshots.", style = MaterialTheme.typography.bodySmall)
+            Text("Warning: Capture may include private screen content. Check the target screen first and review the image before sharing. Some apps block screenshots.", style = MaterialTheme.typography.bodySmall)
             Button(
                 onClick = {
                     val target = selected ?: return@Button
@@ -799,8 +811,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                     }
                 }
             }, enabled = !assetCollecting, modifier = Modifier.fillMaxWidth()) {
-                Text(if (assetCollecting) "Collecting assets..." else "Collect visual assets (GLB / GLTF / images / KTX)")
+                Text(if (assetCollecting) "Collecting assets..." else "Collect visual assets")
             }
+            Text("Supported: GLB, GLTF, images and KTX.", style = MaterialTheme.typography.bodySmall)
             Text(assetStatus, style = MaterialTheme.typography.bodySmall)
             if (assetCollection != null) {
                 OutlinedButton(onClick = { onExportAssetZip(assetCollection!!.archive) }, modifier = Modifier.fillMaxWidth()) {
