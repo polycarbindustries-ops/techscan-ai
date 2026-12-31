@@ -30,6 +30,7 @@ object ApkCodeClueAnalyzer {
     private const val MAX_TOTAL_CLUES = 4000
     private const val MAX_PER_FILE_CLUES = 1200
     private const val MAX_STRING_BYTES = 2048
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
 
     fun analyze(baseApk: String, splitApks: List<String>): ApkCodeClueAnalysis {
         val clues = linkedSetOf<CodeStringClue>()
