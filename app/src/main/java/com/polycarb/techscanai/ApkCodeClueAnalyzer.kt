@@ -80,7 +80,7 @@ object ApkCodeClueAnalyzer {
             appendLine("DEX files with readable string tables: $dexParsed")
             appendLine("Native libraries yielding printable strings: $nativeSampled")
             appendLine("Clues retained: ${clues.size}; skipped/unreadable files: $skipped")
-            appendLine("Limits: up to 64 MiB per DEX, 8 MiB sampled per native library, $MAX_TOTAL_CLUES clues total.")
+            appendLine("Limits: up to 64 MiB per DEX, 8 MiB sampled per native library, $MAX_TOTAL_CLUES clues total, $MAX_ARCHIVE_ENTRIES ZIP entries inspected per APK container.")
             appendLine()
             if (clues.isEmpty()) appendLine("No strings were extracted within the configured limits.")
             clues.forEach { appendLine("${it.apkRole} | ${it.entryPath} | ${it.kind} | ${it.value}") }
