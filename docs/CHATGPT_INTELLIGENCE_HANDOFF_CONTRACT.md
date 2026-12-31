@@ -281,3 +281,18 @@ The single FINAL CHATGPT REPORT must include every safely collectable, authorize
 Safety and authorization constraints remain: read-only collection; no imported-code execution; no access-control, DRM or authentication bypass; no private data extraction; no unauthorized endpoint probing; and no automatic upload of private files.
 
 - Include the complete decoded text contents of every accepted readable base/split APK entry (HTML, JavaScript, CSS, XML, JSON, configuration and other supported text) in a redacted appendix and supporting JSON. Preserve APK role/path, byte count, line count and SHA-256 of the original observed bytes. Apply heuristic secret redaction to displayed content; explicitly warn that redaction may miss secrets and that this appendix is not DEX decompilation.
+
+
+## 16. Bounded DEX structural and opcode evidence
+
+The FINAL CHATGPT REPORT and supporting JSON now include a read-only DEX structural listing where accepted DEX files are within configured limits:
+
+- DEX class descriptors, superclass and interfaces.
+- Bounded field names/types and access flags.
+- Method names, parameter/return descriptors and access flags.
+- Bounded Smali-like opcode names, code-unit offsets, referenced symbols and numeric literals.
+- Base/split APK provenance and parse/skip/truncation counts.
+
+This is reconstructed bytecode evidence, not original Java/Kotlin source. It does not restore comments, source variable names, full high-level control flow, runtime behavior, or a guaranteed complete call graph. Obfuscated/dynamic/native behavior can remain unknown. Limits are explicit in the report. Sensitive-looking string references are heuristically redacted; review exports before sharing.
+
+No imported APK code is executed. The parser only reads bounded DEX data.
