@@ -43,8 +43,11 @@ object ApkCodeClueAnalyzer {
             try {
                 ZipFile(path).use { zip ->
                     val entries = zip.entries()
-                    while (entries.hasMoreElements() && clues.size < MAX_TOTAL_CLUES) {
+                    var inspectedEntries = 0
+                    while (entries.hasMoreElements() && clues.size < MAX_TOTAL_CLUES &&
+                        inspectedEntries < MAX_ARCHIVE_ENTRIES) {
                         val entry = entries.nextElement()
+                        inspectedEntries++
                         if (!entry.isDirectory) {
                             val lower = entry.name.lowercase()
                             when {
