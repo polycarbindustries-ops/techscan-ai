@@ -30,6 +30,13 @@ class ChatGptDossierBuilderTest {
         assertEquals(64, result.reportSha256.length)
     }
 
+    @Test fun refusesMissingUnityStructureInsteadOfClaimingCompleteEngineEvidence() {
+        val root = JSONObject(evidence()).remove("unity_structure")
+        val result = ChatGptDossierBuilder.build("Readable report", root.toString())
+        assertFalse(result.ready)
+        assertTrue(result.status.contains("unity_structure"))
+    }
+
     @Test fun refusesMalformedEvidenceJson() {
         val result = ChatGptDossierBuilder.build("Readable report", "{broken")
         assertFalse(result.ready)
