@@ -61,6 +61,23 @@ class ResearchPackAuditTest {
         assertTrue(audit.report.contains("Upload structure ready: YES"))
     }
 
+    @Test fun rejectsMissingSingleFileDossier() {
+        val entries = unzip(validPack())
+        entries.remove("CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt")
+        val audit = ResearchPackAudit.validate(rezip(entries))
+        assertFalse(audit.ready)
+        assertTrue(audit.issues.any { it.contains("CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt") })
+    }
+
+    @Test fun rejectsMalformedJsonAppendixInSingleFileDossier() {
+        val entries = unzip(validPack())
+        entries["CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt"] =
+            ("HEADER\n" + ChatGptDossierBuilder.JSON_START + "\n{broken\n" + ChatGptDossierBuilder.JSON_END).toByteArray(Charsets.UTF_8)
+        val audit = ResearchPackAudit.validate(rezip(entries))
+        assertFalse(audit.ready)
+        assertTrue(audit.issues.any { it.contains("invalid JSON appendix") })
+    }
+
     @Test fun detectsPayloadTamperingAfterManifestWasCreated() {
         val entries = unzip(validPack())
         entries["FINAL_CHATGPT_REPORT.txt"] = "Changed after export".toByteArray(Charsets.UTF_8)
