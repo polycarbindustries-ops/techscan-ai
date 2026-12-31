@@ -1,5 +1,8 @@
 package com.polycarb.techscanai
 
+import android.app.Activity
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -91,6 +94,40 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
     var sourceReport by remember { mutableStateOf("") }
     var sourceStatus by remember { mutableStateOf("Import source code you own or are authorized to inspect.") }
     var inspectionStatus by remember { mutableStateOf("Open the target app to inspect visible screens; return here to record observations.") }
+    var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
+    var pendingProjectionCode by remember { mutableIntStateOf(0) }
+    var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
+
+    val captureDestination = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        val data = pendingProjectionData
+        if (uri == null || data == null || pendingProjectionCode == 0) {
+            captureStatus = "Capture cancelled; no screenshot saved."
+        } else {
+            try {
+                val serviceIntent = Intent(context, ScreenCaptureService::class.java)
+                    .putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, pendingProjectionCode)
+                    .putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                    .putExtra(ScreenCaptureService.EXTRA_OUTPUT_URI, uri)
+                if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(serviceIntent)
+                else context.startService(serviceIntent)
+                captureStatus = "Capture started. Switch to the target app now; one frame is captured after 8 seconds. Review the PNG before sharing."
+            } catch (e: Exception) {
+                captureStatus = "Could not start capture: " + e.javaClass.simpleName
+            } finally {
+                pendingProjectionData = null
+                pendingProjectionCode = 0
+            }
+        }
+    }
+    val captureConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            pendingProjectionCode = result.resultCode
+            pendingProjectionData = result.data
+            captureDestination.launch("TechScan-screen-capture.png")
+        } else {
+            captureStatus = "Android screen-capture consent was declined."
+        }
+    }
 
     val sourcePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
@@ -498,6 +535,12 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Open target app — manual inspection") }
             Text(inspectionStatus, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = {
+                val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                captureConsent.launch(manager.createScreenCaptureIntent())
+            }, modifier = Modifier.fillMaxWidth()) { Text("Capture one visible screen (Android consent)") }
+            Text(captureStatus, style = MaterialTheme.typography.bodySmall)
+            Text("Warning: capture may include private screen content. Check the target screen first and review the PNG before sharing. Some apps block screenshots.", style = MaterialTheme.typography.bodySmall)
             Button(onClick = { scan(selected!!) }, modifier = Modifier.fillMaxWidth()) { Text("Scan technical evidence") }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
