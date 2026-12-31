@@ -149,6 +149,8 @@ object SourceCodeAnalyzer {
         out.appendLine(SensitiveDataReviewAnalyzer.buildReport(analyzed))
         out.appendLine()
         out.appendLine(StaticBoundaryReviewAnalyzer.buildReport(analyzed))
+        out.appendLine()
+        out.appendLine(SourceEvidenceLedger.buildReport(analyzed, skipped, inputName))
 
         return out.toString()
     }
