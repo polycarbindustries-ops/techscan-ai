@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
                 "csv" -> csvDocument.launch("TechScanAI-evidence.csv")
                 "prompt" -> createDocument.launch("TechScanAI-ChatGPT-Prompt.txt")
                 "cleanroom" -> createDocument.launch("TechScanAI-Clean-Room-Brief.txt")
+                "cleanroom_ai" -> createDocument.launch("TechScanAI-Clean-Room-AI-Prompt.txt")
                 else -> createDocument.launch("TechScanAI-report.txt")
             }
         }, onExportZip = { bytes ->
@@ -583,6 +584,10 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 Text("Export CLEAN-ROOM BRIEF — source-free (.txt)")
             }
             Text("This separate handoff excludes source code and is not a legal clean-room certification.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { onExport("cleanroom_ai", CleanRoomEvidenceBrief.buildAiHandoffPrompt(cleanRoomBrief, observations)) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Export CLEAN-ROOM AI SPECIFICATION PROMPT (.txt)")
+            }
+            Text("AI ko sirf source-free brief aur aapke alag se likhe observations milenge; pehle specification banegi, code nahi.", style = MaterialTheme.typography.bodySmall)
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
         if (selected == null) {
