@@ -201,6 +201,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
             }
         } catch (e: Exception) { entries.add("APK inventory unavailable: ${e.message}") }
 
+        val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath)
         val permissions = p?.requestedPermissions?.joinToString("\n") { "• $it" } ?: "Not accessible"
         val architectureLines = architecture.distinct().joinToString("\n").ifBlank { "No specific hybrid framework indicators detected." }
         val permissionCaution = if (app.permissions.contains("android.permission.RECORD_AUDIO")) "Microphone permission requested: VERIFIED. Actual use and activation timing are UNKNOWN; voice-chat purpose is only a hypothesis." else "No RECORD_AUDIO permission listed."
@@ -232,6 +233,9 @@ $engineLines
 $assetLines
 
 [CODE EVIDENCE — LIMITATION]
+[READABLE APK ASSETS — DETAILED STATIC ANALYSIS]
+${readableAssetAnalysis.report}
+
 DEX/native library filenames may be listed above. This scan does not recover original source code or proprietary algorithms.
 
 [MANUAL OBSERVATIONS]
@@ -249,6 +253,15 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
             .put("architecture_indicators", JSONArray(architecture.distinct()))
             .put("sdk_fingerprints", JSONArray(fingerprints.distinct()))
             .put("apk_inventory", JSONArray(entries.distinct()))
+            .put("readable_asset_analysis", JSONObject()
+                .put("files", JSONArray(readableAssetAnalysis.files.map { file -> JSONObject()
+                    .put("path", file.path).put("bytes", file.bytes).put("sha256", file.sha256)
+                    .put("lines", file.lines).put("language", file.language) }))
+                .put("observations", JSONArray(readableAssetAnalysis.observations))
+                .put("skipped", readableAssetAnalysis.skipped)
+                .put("truncated", readableAssetAnalysis.truncated)
+                .put("total_bytes", readableAssetAnalysis.totalBytes)
+                .put("report", readableAssetAnalysis.report))
             .put("manual_observations", observations).put("user_notes", notes)
             .put("full_text_report", report)
         jsonReport = evidence.toString(2)
