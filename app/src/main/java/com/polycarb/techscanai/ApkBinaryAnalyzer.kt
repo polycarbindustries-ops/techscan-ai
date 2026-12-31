@@ -28,6 +28,7 @@ data class BinaryInventory(
 object ApkBinaryAnalyzer {
     private const val MAX_ARTIFACTS = 1200
     private const val MAX_HASH_BYTES = 64L * 1024 * 1024
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
 
     fun analyze(baseApk: String, splitApks: List<String>): BinaryInventory {
         val artifacts = mutableListOf<BinaryArtifact>()
