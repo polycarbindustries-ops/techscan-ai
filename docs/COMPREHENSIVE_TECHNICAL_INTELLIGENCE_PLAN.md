@@ -98,3 +98,7 @@ Prompt must ask ChatGPT to map architecture, explain workflows, identify uncerta
 
 ## Success criteria
 A successful report is traceable, honest, useful to another analyst without the original chat, and clearly states what was not observable. The 99% goal is a planning target, not a promise of complete reconstruction.
+
+
+## Implemented resources.arsc decoder (bounded, partial)
+The Android analyzer reads `resources.arsc` from base and split APKs without executing app code. It records table size/hash, package names, global string-pool samples, resource type/key labels, resource IDs, and supported literal typed values. It supports bounded table/package/string-pool/type-chunk parsing, including dense, sparse and 16-bit entry-offset arrays. It is not a complete Android resource resolver: references are preserved as IDs; style/theme inheritance, overlays, runtime configuration selection, dynamic feature delivery and unsupported complex resource semantics remain unknown. Output is labelled as partial static evidence and must not be represented as a complete UI reconstruction.
