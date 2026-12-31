@@ -85,9 +85,5 @@ object EvidenceLedgerBuilder {
     }
     private fun clean(value: String): String =
         value.replace(Regex("[\\r\\n\\t]+"), " ").replace(Regex("\\s{2,}"), " ").take(MAX_FIELD_LENGTH)
-    private fun quote(value: String): String {
-        val escaped = value.replace("\\\\", "\\\\\\\\").replace("\"", "\\\\"")
-            .replace("\n", "\\\\n").replace("\r", "\\\\r").replace("\t", "\\\\t")
-        return "\"$escaped\""
-    }
+    private fun quote(value: String): String = org.json.JSONObject.quote(value)
 }
