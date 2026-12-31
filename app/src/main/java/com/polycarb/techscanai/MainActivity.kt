@@ -408,6 +408,12 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             }
         } else addLedger("RIGHTS-UNKNOWN", "Asset reuse rights", "No independent rights verification was performed for collected assets.", "UNKNOWN", "TechScan scope", "Asset licence review", "Not collected", "NOT_RATED")
         if (screenshotEvidence != null) addLedger("SHOT-USER", "Manual observations and screenshot evidence", "User-selected screenshot file and SHA-256 metadata are attached.", "VERIFIED", "User-selected image", screenshotEvidence!!.fileName, "File metadata and SHA-256 recorded; image content not interpreted", "HIGH", "Review screenshot for private content before sharing.")
+        fingerprints.distinct().take(100).forEachIndexed { index, clue ->
+            addLedger("SDK-CLUE-${index + 1}", "Engine and framework indicators", "Possible engine/SDK clue observed: $clue", "PROBABLE", "Installed APK ZIP inventory", clue, "Filename/path heuristic", "MEDIUM", "File-name indicators do not prove the SDK is initialized, active or used for a specific feature.")
+        }
+        architecture.distinct().take(100).forEachIndexed { index, clue ->
+            addLedger("ARCH-CLUE-${index + 1}", "Architecture and module relationships", "Possible hybrid/web architecture clue observed: $clue", "PROBABLE", "Installed APK ZIP inventory", clue, "Filename/path heuristic", "MEDIUM", "A config or bridge file does not establish the complete runtime architecture.")
+        }
         val unityStructure = UnityStructureAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         unityStructure.indicators.take(100).forEachIndexed { index, path ->
             addLedger("UNITY-PATH-${index + 1}", "Engine and framework indicators", "Unity-related APK path observed: $path", "VERIFIED", "Installed APK ZIP container", path, "Bounded ZIP path fingerprint", "HIGH", "Path presence does not prove runtime use or reveal game logic.")
