@@ -57,7 +57,8 @@ object ResearchCompletenessAnalyzer {
             "Asset reuse rights" to listOf("Asset reuse rights"),
             "Security and privacy" to listOf("Security and privacy"),
             "Compatibility and performance" to listOf("Compatibility and performance"),
-            "Manual observations and screenshots" to listOf("Manual observations and screenshot evidence")
+            "Gameplay rules and core loop" to listOf("Gameplay rules and core loop"),
+            "Manual observations and screenshots" to listOf("Manual observations and screenshot evidence", "Screens and user workflows")
         )
         val areaRows = expectedAreas.map { (area, categories) ->
             val matches = bounded.filter { entry -> categories.any { category ->
