@@ -25,7 +25,12 @@ object EvidenceBundleExporter {
         evidenceJson: String,
         evidenceCsv: String,
         masterPrompt: String,
-        screenshot: ScreenshotEvidence?
+        screenshot: ScreenshotEvidence?,
+        deepResearchPrompt: String = "",
+        sourceArchitectureReport: String = "",
+        researchAnalysisReport: String = "",
+        cleanRoomBrief: String = "",
+        assetCollectionReport: String = ""
     ): ByteArray {
         val files = linkedMapOf(
             "FINAL_CHATGPT_REPORT.txt" to report.toByteArray(Charsets.UTF_8),
@@ -44,6 +49,11 @@ object EvidenceBundleExporter {
             "screenshots/" + safeName + "." + extension
         }
         if (screenshot != null && screenshotPath != null) files[screenshotPath] = screenshot.bytes
+        if (deepResearchPrompt.isNotBlank()) files["deep_research_prompt.txt"] = deepResearchPrompt.toByteArray(Charsets.UTF_8)
+        if (sourceArchitectureReport.isNotBlank()) files["source_architecture_map.txt"] = sourceArchitectureReport.toByteArray(Charsets.UTF_8)
+        if (researchAnalysisReport.isNotBlank()) files["research_gap_and_contradiction_review.txt"] = researchAnalysisReport.toByteArray(Charsets.UTF_8)
+        if (cleanRoomBrief.isNotBlank()) files["clean_room_source_free_brief.txt"] = cleanRoomBrief.toByteArray(Charsets.UTF_8)
+        if (assetCollectionReport.isNotBlank()) files["smart_asset_collection_report.txt"] = assetCollectionReport.toByteArray(Charsets.UTF_8)
 
         val manifestFiles = JSONArray()
         files.forEach { (name, bytes) ->
@@ -72,7 +82,8 @@ object EvidenceBundleExporter {
                 "Evidence coverage is not a measure of complete source-code recovery.",
                 "APK-derived DEX and native evidence is not original source code.",
                 "Imported source files are not cryptographically proven to match the installed APK.",
-                "The bundle contains only files listed in this manifest; it does not upload data."
+                "The bundle contains only files listed in this manifest; it does not upload data.",
+                "Plain UTF-8 TXT files can also be exported separately and uploaded directly to ChatGPT; ZIP ingestion availability depends on the receiving platform."
             )))
 
         val output = ByteArrayOutputStream()

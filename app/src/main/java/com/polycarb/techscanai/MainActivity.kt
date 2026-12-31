@@ -751,7 +751,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
                 Text("Research mode: attach this prompt with the FINAL report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
-                    val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence)
+                    val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "")
                     onExportZip(bundle)
                 }, modifier = Modifier.fillMaxWidth()) { Text("Export complete evidence bundle (.zip)") }
                 Text("ZIP includes report, JSON, CSV, master prompt, manifest and only explicitly imported screenshot evidence. Review attachments before sharing.")
