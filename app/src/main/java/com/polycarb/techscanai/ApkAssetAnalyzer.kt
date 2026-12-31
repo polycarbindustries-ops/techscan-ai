@@ -78,6 +78,10 @@ object ApkAssetAnalyzer {
                         total += bytes.size
                         files.add(ApkTextFile(role, path, bytes.size, sha256(bytes), text.lines().size, language(ext), redactText(text)))
                     }
+                    if (entries.hasMoreElements()) {
+                        skipped++
+                        observations.add("APK container $role reached the $MAX_ARCHIVE_ENTRIES-entry inspection limit; remaining entries were not inspected.")
+                    }
                 }
             } catch (e: Exception) {
                 skipped++
