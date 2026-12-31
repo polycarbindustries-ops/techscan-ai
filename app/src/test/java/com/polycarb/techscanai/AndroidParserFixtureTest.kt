@@ -111,10 +111,11 @@ class AndroidParserFixtureTest {
         bytes.putInt(p + 20, 32)  // strings start
         bytes.putInt(p + 24, 0)   // styles start
         bytes.putInt(p + 28, 0)   // first string offset
-        bytes.position(p + 32)   // string data starts after header and offset table\n        bytes.put(1)              // UTF-16 length
-        bytes.put(1)              // UTF-8 byte length
-        bytes.put('x'.code.toByte())
-        bytes.put(0)
+        // UTF-8 string payload: UTF-16 length, byte length, character, NUL.
+        bytes.put(p + 32, 1)
+        bytes.put(p + 33, 1)
+        bytes.put(p + 34, 'x'.code.toByte())
+        bytes.put(p + 35, 0)
         return bytes.array()
     }
 
