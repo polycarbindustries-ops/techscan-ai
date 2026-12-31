@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -120,6 +121,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var assetCollection by remember { mutableStateOf<VisualAssetCollection?>(null) }
     var assetStatus by remember { mutableStateOf("Asset collection has not run yet.") }
     var assetCollecting by remember { mutableStateOf(false) }
+    var isScanning by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
     var observations by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
@@ -710,7 +712,30 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             }, modifier = Modifier.fillMaxWidth()) { Text("Capture one visible screen (Android consent)") }
             Text(captureStatus, style = MaterialTheme.typography.bodySmall)
             Text("Warning: capture may include private screen content. Check the target screen first and review the PNG before sharing. Some apps block screenshots.", style = MaterialTheme.typography.bodySmall)
-            Button(onClick = { scan(selected!!) }, modifier = Modifier.fillMaxWidth()) { Text("Scan technical evidence") }
+            Button(
+                onClick = {
+                    val target = selected ?: return@Button
+                    isScanning = true
+                    status = "Scanning " + target.label + "; this may take a little while..."
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                Snapshot.withMutableSnapshot {
+                                    scan(target)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            status = "Scan failed safely: " + e.javaClass.simpleName + ". No complete report was generated."
+                        } finally {
+                            isScanning = false
+                        }
+                    }
+                },
+                enabled = !isScanning,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isScanning) "Scanning technical evidence..." else "Scan technical evidence")
+            }
             OutlinedButton(onClick = {
                 val target = selected!!
                 assetCollecting = true
