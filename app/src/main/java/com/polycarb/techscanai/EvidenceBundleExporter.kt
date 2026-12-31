@@ -64,7 +64,7 @@ object EvidenceBundleExporter {
                     .put("original_name", it.fileName)
                     .put("mime_type", it.mimeType)
                     .put("bytes", it.bytes.size)
-                    .put("sha256", it.sha256)
+                    .put("sha256", sha256(it.bytes))
                     .put("added_at_utc", it.addedAtUtc)
                     .put("interpretation", "Image bytes are included as user-selected evidence; TechScan AI does not interpret image contents.")
             } ?: JSONObject().put("included", false).put("reason", "No screenshot was explicitly imported."))
