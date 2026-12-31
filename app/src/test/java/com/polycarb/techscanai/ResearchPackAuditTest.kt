@@ -74,6 +74,37 @@ class ResearchPackAuditTest {
         assertTrue(audit.issues.any { it.contains("Unsafe archive path") })
     }
 
+    @Test fun rejectsMalformedManifestSha256() {
+        val entries = unzip(validPack())
+        val manifest = org.json.JSONObject(entries.getValue("manifest.json").toString(Charsets.UTF_8))
+        val contents = manifest.getJSONArray("bundle_contents")
+        contents.getJSONObject(0).put("sha256", "not-a-sha256")
+        entries["manifest.json"] = manifest.toString().toByteArray(Charsets.UTF_8)
+        val audit = ResearchPackAudit.validate(rezip(entries))
+        assertFalse(audit.ready)
+        assertTrue(audit.issues.any { it.contains("invalid SHA-256") })
+    }
+
+    @Test fun verifiesScreenshotManifestMetadataAgainstActualBytes() {
+        val screenshotBytes = byteArrayOf(1, 2, 3, 4)
+        val valid = EvidenceBundleExporter.build(
+            report = "Final report",
+            evidenceJson = """{"schema_version":"1.0"}""",
+            evidenceCsv = "field,value",
+            masterPrompt = "Master prompt",
+            screenshot = ScreenshotEvidence("review.png", "image/png", screenshotBytes,
+                EvidenceBundleExporter.sha256(screenshotBytes), "2026-12-31T00:00:00Z"),
+            deepResearchPrompt = "Research prompt"
+        )
+        val entries = unzip(valid)
+        val manifest = org.json.JSONObject(entries.getValue("manifest.json").toString(Charsets.UTF_8))
+        manifest.getJSONObject("screenshot").put("sha256", "0".repeat(64))
+        entries["manifest.json"] = manifest.toString().toByteArray(Charsets.UTF_8)
+        val audit = ResearchPackAudit.validate(rezip(entries))
+        assertFalse(audit.ready)
+        assertTrue(audit.issues.any { it.contains("Screenshot metadata SHA-256 mismatch") })
+    }
+
     @Test fun rejectsInvalidEvidenceJson() {
         val entries = unzip(validPack())
         entries["evidence.json"] = "{broken".toByteArray(Charsets.UTF_8)
