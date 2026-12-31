@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 "cleanroom" -> createDocument.launch("TechScanAI-Clean-Room-Brief.txt")
                 "cleanroom_ai" -> createDocument.launch("TechScanAI-Clean-Room-AI-Prompt.txt")
                 "research_pack_audit" -> createDocument.launch("TechScanAI-Research-Pack-Integrity-Audit.txt")
+                "dossier" -> createDocument.launch("TechScanAI-Single-File-Reconstruction-Dossier.txt")
                 else -> createDocument.launch("TechScanAI-report.txt")
             }
         }, onExportZip = { bytes ->
@@ -123,6 +124,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var jsonReport by remember { mutableStateOf("") }
     var csvReport by remember { mutableStateOf("") }
     var masterPrompt by remember { mutableStateOf("") }
+    var chatGptDossier by remember { mutableStateOf("") }
+    var dossierStatus by remember { mutableStateOf("Single-file dossier is generated after a successful scan.") }
     var deepResearchPrompt by remember { mutableStateOf("") }
     var assetCollection by remember { mutableStateOf<VisualAssetCollection?>(null) }
     var assetStatus by remember { mutableStateOf("No assets collected yet.") }
@@ -418,6 +421,14 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         unityStructure.indicators.take(100).forEachIndexed { index, path ->
             addLedger("UNITY-PATH-${index + 1}", "Engine and framework indicators", "Unity-related APK path observed: $path", "VERIFIED", "Installed APK ZIP container", path, "Bounded ZIP path fingerprint", "HIGH", "Path presence does not prove runtime use or reveal game logic.")
         }
+        unityStructure.artifacts.take(300).forEachIndexed { index, artifact ->
+            val hashDetail = artifact.sha256?.let { "SHA-256 $it" } ?: "SHA-256 not collected: ${artifact.hashStatus}"
+            addLedger("UNITY-ARTIFACT-${index + 1}", "Unity package artifact identity",
+                "Unity-related container entry observed: ${artifact.path}; declared bytes=${artifact.declaredBytes}; CRC32=${artifact.crc32}; $hashDetail",
+                "VERIFIED", "Installed APK ZIP container", "${artifact.apkRole}:${artifact.path}",
+                "ZIP central-directory metadata plus bounded read-only SHA-256 when available", "HIGH",
+                "Byte identity does not decompile the artifact, establish its runtime use, or reveal scene/gameplay semantics.")
+        }
         if (unityStructure.indicators.isNotEmpty()) {
             addLedger("UNITY-FINGERPRINT", "Engine and framework indicators", "Unity engine is a PROBABLE packaging fingerprint based on observed Unity-related paths.", "PROBABLE", "Installed APK ZIP containers", "Unity package structure fingerprint", "Filename/path heuristic", "MEDIUM", "No Unity project, scenes, serialized assets, source code or runtime behavior was recovered.")
         } else {
@@ -441,6 +452,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("Authorized source: ${if (sourceReport.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
             appendLine("Manual observations: ${if (observations.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
             appendLine("Visual assets: ${formatCount(assetCollection?.assets?.size ?: 0)} collected, ${formatCount(assetCollection?.skipped ?: 0)} skipped — ${when { assetCollection == null -> "NOT RUN"; (assetCollection?.skipped ?: 0) > 0 -> "PARTIAL"; else -> "COMPLETED" }}")
+            appendLine("Unity package paths: ${formatCount(unityStructure.indicators.size)} indicators, ${formatCount(unityStructure.artifacts.size)} artifact metadata records, ${formatCount(unityStructure.artifacts.count { it.sha256 != null })} SHA-256 hashes")
         }.trim()
         val researchStages = listOf(
             ResearchStage("Package metadata", if (p != null) "COMPLETED" else "UNKNOWN", packageMetadataAnalysis.components.size + packageMetadataAnalysis.permissions.size, detail = "Installed package metadata; declarations do not prove runtime use."),
@@ -450,7 +462,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             ResearchStage("DEX structure listing", if (dexDisassembly.skipped > 0 || dexDisassembly.truncated) "PARTIAL" else "COMPLETED", dexDisassembly.classesRead + dexDisassembly.methodsRead, dexDisassembly.skipped, "Bounded metadata/opcode listing."),
             ResearchStage("Compiled Android XML", if (binaryXmlAnalysis.skipped > 0 || binaryXmlAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", binaryXmlAnalysis.files.size, binaryXmlAnalysis.skipped, "Selected XML only; resource references may remain unresolved."),
             ResearchStage("Android resource table", if (resourceTableAnalysis.skipped > 0 || resourceTableAnalysis.truncated) "PARTIAL" else "COMPLETED", resourceTableAnalysis.files.size, resourceTableAnalysis.skipped, "Bounded parser; not a complete runtime resolver."),
-            ResearchStage("Unity package structure", if (unityStructure.skippedContainers > 0 || unityStructure.truncatedContainers > 0) "PARTIAL" else "COMPLETED", unityStructure.indicators.size, unityStructure.skippedContainers + unityStructure.truncatedContainers, "Path fingerprint only; no scenes or serialized asset parsing."),
+            ResearchStage("Unity package structure", when { unityStructure.skippedContainers > 0 || unityStructure.truncatedContainers > 0 -> "PARTIAL"; unityStructure.indicators.isEmpty() -> "NOT_APPLICABLE"; else -> "COMPLETED" }, unityStructure.indicators.size, unityStructure.skippedContainers + unityStructure.truncatedContainers, "Path fingerprint only; no scenes or serialized asset parsing."),
+            ResearchStage("Unity artifact byte identity", when { unityStructure.artifacts.isEmpty() && unityStructure.indicators.isEmpty() -> "NOT_APPLICABLE"; unityStructure.artifacts.isEmpty() -> "UNKNOWN"; unityStructure.artifacts.any { it.sha256 == null } -> "PARTIAL"; else -> "COMPLETED" }, unityStructure.artifacts.size, unityStructure.artifacts.count { it.sha256 == null }, "Bounded file sizes, CRC metadata and SHA-256 of bytes read; not decompilation or semantic parsing."),
             ResearchStage("Authorized source project", if (sourceReport.isNotBlank()) "COMPLETED" else "NOT_RUN", detail = if (sourceReport.isNotBlank()) "User-selected source files were supplied." else "No authorized source project supplied."),
             ResearchStage("Manual screen/gameplay observations", if (observations.isNotBlank()) "COMPLETED" else "NOT_RUN", detail = "User notes are not independently corroborated."),
             ResearchStage("Runtime gameplay and navigation tests", "NOT_RUN", detail = "TechScan does not automatically exercise the target app."),
@@ -732,6 +745,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("report", reportValidation.report))
             .put("full_text_report", report)
         jsonReport = evidence.toString(2)
+        val dossierResult = ChatGptDossierBuilder.build(report, jsonReport)
+        chatGptDossier = if (dossierResult.ready) dossierResult.content else ""
+        dossierStatus = dossierResult.status
         deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached"), "evidence_total" to ledger.entries.size.toString(), "evidence_verified" to verifiedEvidenceCount.toString(), "evidence_probable" to probableEvidenceCount.toString(), "evidence_unknown" to unknownEvidenceCount.toString(), "evidence_assumed" to completeness.assumed.toString(), "duplicate_record_candidates" to completeness.duplicateRecords.toString(), "missing_provenance_records" to completeness.missingProvenanceRecords.toString(), "analyzer_stage_score_percent" to completeness.stageScore.toString(), "research_pack_integrity_at_scan" to "NOT_CHECKED").joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
@@ -745,7 +761,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { refresh() }) { Text("Refresh apps") }
-            OutlinedButton(onClick = { selected = null; report = ""; status = "Select an app to scan." }) { Text("Home") }
+            OutlinedButton(onClick = { selected = null; report = ""; chatGptDossier = ""; dossierStatus = "Single-file dossier is generated after a successful scan."; status = "Select an app to scan." }) { Text("Home") }
         }
         Spacer(Modifier.height(8.dp))
         Text(appListStatus, style = MaterialTheme.typography.bodySmall)
@@ -886,6 +902,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             if (report.isNotBlank()) {
                 Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export final ChatGPT report (.txt)") }
                 Text("Final ChatGPT report ready. Includes evidence provenance, source analysis, coverage, unknowns, and pre-export validation.")
+                Button(onClick = { onExport("dossier", chatGptDossier) }, enabled = chatGptDossier.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Export single-file ChatGPT reconstruction dossier (.txt)") }
+                Text(dossierStatus, style = MaterialTheme.typography.bodySmall)
+                Text("This one file contains the complete readable report plus the complete structured evidence JSON appendix. It is the preferred single attachment for ChatGPT; the ZIP remains the full multi-file evidence pack.", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.json)") }
                 OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
                 OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
@@ -895,7 +914,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
                 Text("Research mode: attach the deep research prompt with the final report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
-                    val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "")
+                    val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "", chatGptDossier)
                     val audit = ResearchPackAudit.validate(bundle)
                     researchPackAuditReport = audit.report
                     if (audit.ready) onExportZip(bundle)

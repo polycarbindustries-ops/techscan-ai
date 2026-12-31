@@ -38,6 +38,8 @@ object ChatGptDossierBuilder {
         if (packageName.isBlank()) missing += "app.package"
         if (version.isBlank()) missing += "app.version"
         if (root.optJSONObject("evidence_ledger") == null) missing += "evidence_ledger"
+        if (root.optJSONObject("evidence_coverage") == null) missing += "evidence_coverage"
+        if (root.optJSONObject("unity_structure") == null) missing += "unity_structure"
         if (root.optJSONObject("research_completeness") == null) missing += "research_completeness"
         if (root.optString("full_text_report").isBlank()) missing += "full_text_report"
         if (missing.isNotEmpty()) return failure("Missing required dossier content: " + missing.joinToString())
@@ -51,6 +53,10 @@ object ChatGptDossierBuilder {
             appendLine("Package: $packageName")
             appendLine("Version: $version")
             appendLine("Collected at UTC: ${root.optString("collected_at_utc", "UNKNOWN")}")
+            appendLine("Report UTF-8 bytes: ${report.toByteArray(Charsets.UTF_8).size}")
+            appendLine("Evidence JSON UTF-8 bytes: ${evidenceJson.toByteArray(Charsets.UTF_8).size}")
+            appendLine("Report UTF-8 bytes: ${report.toByteArray(Charsets.UTF_8).size}")
+            appendLine("Evidence JSON UTF-8 bytes: ${evidenceJson.toByteArray(Charsets.UTF_8).size}")
             appendLine("Report SHA-256: $reportHash")
             appendLine("Evidence JSON SHA-256: $jsonHash")
             appendLine()

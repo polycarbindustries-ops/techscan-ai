@@ -30,7 +30,8 @@ object EvidenceBundleExporter {
         sourceArchitectureReport: String = "",
         researchAnalysisReport: String = "",
         cleanRoomBrief: String = "",
-        assetCollectionReport: String = ""
+        assetCollectionReport: String = "",
+        singleFileDossier: String = ""
     ): ByteArray {
         val files = linkedMapOf(
             "FINAL_CHATGPT_REPORT.txt" to report.toByteArray(Charsets.UTF_8),
@@ -54,6 +55,7 @@ object EvidenceBundleExporter {
         if (researchAnalysisReport.isNotBlank()) files["research_gap_and_contradiction_review.txt"] = researchAnalysisReport.toByteArray(Charsets.UTF_8)
         if (cleanRoomBrief.isNotBlank()) files["clean_room_source_free_brief.txt"] = cleanRoomBrief.toByteArray(Charsets.UTF_8)
         if (assetCollectionReport.isNotBlank()) files["smart_asset_collection_report.txt"] = assetCollectionReport.toByteArray(Charsets.UTF_8)
+        if (singleFileDossier.isNotBlank()) files["CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt"] = singleFileDossier.toByteArray(Charsets.UTF_8)
 
         val manifestFiles = JSONArray()
         files.forEach { (name, bytes) ->

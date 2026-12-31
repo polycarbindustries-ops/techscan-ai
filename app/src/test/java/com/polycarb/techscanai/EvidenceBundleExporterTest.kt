@@ -69,6 +69,21 @@ class EvidenceBundleExporterTest {
     }
 
     @Test
+    fun includesSingleFileDossierInBundleAndManifest() {
+        val dossier = "SINGLE FILE DOSSIER — complete report and evidence JSON"
+        val entries = unzip(EvidenceBundleExporter.build(
+            report = "FINAL",
+            evidenceJson = "{}",
+            evidenceCsv = "field,value",
+            masterPrompt = "MASTER",
+            screenshot = null,
+            singleFileDossier = dossier
+        ))
+        assertEquals(dossier, String(entries.getValue("CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt"), Charsets.UTF_8))
+        assertManifestHashes(entries)
+    }
+
+    @Test
     fun includesOnlyExplicitScreenshotAndHashesExactBytes() {
         val imageBytes = byteArrayOf(0x50, 0x4E, 0x47, 0x01, 0x02)
         val screenshot = ScreenshotEvidence(
