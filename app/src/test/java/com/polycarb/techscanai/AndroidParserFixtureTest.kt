@@ -109,7 +109,7 @@ class AndroidParserFixtureTest {
 
     @Test
     fun enforcesAggregateResourceTableByteLimitAcrossBaseAndSplits() {
-        val payload = ByteArray(6 * 1024 * 1024)
+        val payload = minimalResourceTable(6 * 1024 * 1024)
         val base = zipOf("resources.arsc" to payload)
         val splitOne = zipOf("resources.arsc" to payload)
         val splitTwo = zipOf("resources.arsc" to payload)
@@ -128,6 +128,16 @@ class AndroidParserFixtureTest {
             splitOne.delete()
             splitTwo.delete()
         }
+    }
+
+    private fun minimalResourceTable(size: Int): ByteArray {
+        require(size >= 12)
+        return ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 2) // RES_TABLE_TYPE
+            putShort(2, 12) // header size
+            putInt(4, size) // declared table size
+            putInt(8, 0) // package count
+        }.array()
     }
 
     private fun minimalBinaryXml(): ByteArray {
