@@ -14,7 +14,7 @@ Google-owned/system apps are filtered from the installed-app picker using packag
 - Import a user-selected source file or project ZIP through Android's document picker
 - Bounded, read-only source inventory and heuristic checks for selected languages
 - File/line evidence for possible hard-coded credentials, plain HTTP URLs, WebView JavaScript settings, process execution, HTML assignment and SQL string-concatenation review points
-- Hindi-friendly explanations and TXT report export
+- English explanations and TXT report export; original source code is preserved in its original programming language and is never translated or rewritten
 
 ## Source import limits
 - Input file/archive: 20 MB maximum
