@@ -53,6 +53,8 @@ object ChatGptDossierBuilder {
             appendLine("Package: $packageName")
             appendLine("Version: $version")
             appendLine("Collected at UTC: ${root.optString("collected_at_utc", "UNKNOWN")}")
+            appendLine("Report UTF-8 bytes: ${report.toByteArray(Charsets.UTF_8).size}")
+            appendLine("Evidence JSON UTF-8 bytes: ${evidenceJson.toByteArray(Charsets.UTF_8).size}")
             appendLine("Report SHA-256: $reportHash")
             appendLine("Evidence JSON SHA-256: $jsonHash")
             appendLine()
