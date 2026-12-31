@@ -203,3 +203,47 @@ A valid ZIP is not proof that ChatGPT has ingested every file. The handoff must 
 ## 11. Success definition
 
 The package succeeds when a fresh ChatGPT session can identify the target, explain the evidence-backed architecture, distinguish facts from hypotheses, enumerate unknowns, and produce a defensible original implementation plan without needing the previous conversation. This is the operational definition of a high-quality handoff; it is not a promise of perfect reverse engineering.
+
+
+## 13. Minimal product and one-report UX (supersedes multi-module UI proposals)
+
+Keep the Android product deliberately small. Do not build a large dashboard, many studios, separate user workflows, or a complex multi-agent architecture for this MVP.
+
+The primary user journey is exactly:
+1. Show installed eligible apps in a searchable list.
+2. User selects one app.
+3. User taps **Analyze**.
+4. Collect the maximum safe, authorized evidence available on-device and optionally use public online references only when the user has enabled online research.
+5. Run bounded analysis and clearly show progress/errors.
+6. Generate one **FINAL CHATGPT REPORT** as the primary deliverable.
+7. Let the user share/save that report, and optionally export the supporting evidence bundle.
+
+The report is the product. JSON/CSV, source excerpts, screenshots, inventories and logs are supporting material, not separate user-facing destinations. Internally keep machine-readable evidence and provenance so the single report can be audited.
+
+### Minimal screens
+- Home: searchable installed-app list.
+- Selected target: one Analyze action.
+- Analysis: concise progress and collection warnings.
+- Result: Final ChatGPT Report with Share/Save. A secondary "Supporting evidence" export is optional.
+
+Avoid a settings maze. Use sensible safe defaults, and expose only essential choices such as enabling public online research and including user-selected source files.
+
+### Final report contract
+The primary Markdown report must be self-contained as far as collected evidence allows and include:
+- Target identity and collection timestamp.
+- Executive understanding of the product and its apparent purpose.
+- Evidence-backed technical architecture and module map.
+- Framework, SDK, dependency and platform findings.
+- Source-code analysis or decompiled-code findings, explicitly distinguishing originals from approximations.
+- Screens, UI, interactions and observed behavior.
+- Data flow, network/service indicators only where lawfully observed.
+- Security/privacy review findings with source locations.
+- Verified / Probable / Unknown labels and evidence references.
+- Coverage by domain, missing evidence, collection failures and limitations.
+- Predictions and reconstruction hypotheses in a separate clearly labeled section.
+- A ChatGPT instruction block asking it to read the entire report, confirm scope/sections read, explain the system, identify gaps and then produce an implementation-ready plan.
+
+Do not claim that a selected app has been fully understood if its private source, backend, runtime behavior or other evidence was unavailable. The report should be as complete as evidence allows, not padded with speculative content.
+
+### Implementation discipline
+Prefer existing Android APIs and small Kotlin files. Add a library or service only when it materially improves evidence quality and can be maintained within the zero-cost constraint. Avoid a backend, login, cloud database, paid API, mandatory online account or automatic evidence upload. Keep analysis bounded so it remains usable on a phone. Do not sacrifice accuracy or safe handling merely to reduce line count.
