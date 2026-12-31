@@ -14,6 +14,7 @@ object FinalReportValidator {
         "FULL READABLE APK TEXT APPENDIX",
         "DEX / NATIVE BINARY INVENTORY",
         "DEX / NATIVE CODE STRINGS",
+        "DEX STRUCTURE AND BOUNDED SMALI-LIKE LISTING",
         "APK CODE RECOVERY STATUS",
         "Full source-code appendix status",
         "GAME RECONSTRUCTION BLUEPRINT",
