@@ -200,6 +200,23 @@ The user-facing workflow should be:
 
 A valid ZIP is not proof that ChatGPT has ingested every file. The handoff must require an explicit ingestion check before ChatGPT claims comprehensive understanding.
 
+## 14. One-pass autonomous implementation requirement
+
+The primary FINAL CHATGPT REPORT and exported master prompt must optimize for a fresh ChatGPT session to proceed directly from evidence to implementation without routine clarification loops.
+
+ChatGPT must:
+- Read the full report and every supplied evidence attachment; explicitly identify unreadable or missing files.
+- Extract a structured feature/evidence matrix for games: genre, camera/view, world/board, players, controls, rules, turn/state model, entities, screens, progression, scoring, win/loss, animations/audio, multiplayer/network indicators, monetization indicators, engine, platform and assets.
+- Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED. Assumptions are permitted for non-blocking gaps, but must be listed with rationale and confidence and must never be relabeled as observed facts.
+- Resolve non-blocking unknowns autonomously with coherent, genre-appropriate defaults. Ask only when a missing fact blocks safe or technically meaningful progress.
+- Produce an original, playable implementation with working source/project files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior as appropriate; not merely a design proposal.
+- Use original or properly licensed assets. Do not copy proprietary source, protected art/audio or branding, and do not claim exact fidelity where the evidence cannot support it.
+- Run available builds/tests, fix failures, and report only verified outcomes. Include run instructions, acceptance checks, implemented-vs-assumed features and limitations.
+
+For non-game targets, apply the same principle to the core user workflow: choose safe defaults for non-blocking gaps and implement an end-to-end original working product.
+
+The report validator should require the one-pass directive section. This is a workflow instruction, not a guarantee that any ChatGPT session, file-ingestion interface or execution environment can build a complete game without constraints.
+
 ## 11. Success definition
 
 The package succeeds when a fresh ChatGPT session can identify the target, explain the evidence-backed architecture, distinguish facts from hypotheses, enumerate unknowns, and produce a defensible original implementation plan without needing the previous conversation. This is the operational definition of a high-quality handoff; it is not a promise of perfect reverse engineering.
