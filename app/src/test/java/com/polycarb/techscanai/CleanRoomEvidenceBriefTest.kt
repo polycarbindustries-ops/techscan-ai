@@ -17,7 +17,7 @@ class CleanRoomEvidenceBriefTest {
         assertTrue(brief.contains("src/Controller.kt"))
         assertTrue(brief.contains("SHA256="))
         assertTrue(brief.contains("Skipped, unsupported or excluded entries: 2"))
-        assertTrue(brief.contains("not reproduce"))
+        assertTrue(brief.contains("no source text is reproduced"))
         assertFalse(brief.contains("ProprietaryController"))
         assertFalse(brief.contains("do-not-leak-this"))
         assertFalse(brief.contains("class ProprietaryController"))
