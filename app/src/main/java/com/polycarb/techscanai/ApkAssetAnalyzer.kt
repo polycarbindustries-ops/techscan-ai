@@ -40,8 +40,10 @@ object ApkAssetAnalyzer {
                 ZipFile(apkPath).use { zip ->
                     containersInspected++
                     val entries = zip.entries()
-                    while (entries.hasMoreElements()) {
+                    var inspectedEntries = 0
+                    while (entries.hasMoreElements() && inspectedEntries < MAX_ARCHIVE_ENTRIES) {
                         val entry = entries.nextElement()
+                        inspectedEntries++
                         if (entry.isDirectory) continue
                         val path = entry.name
                         val ext = path.substringAfterLast('.', "").lowercase()
