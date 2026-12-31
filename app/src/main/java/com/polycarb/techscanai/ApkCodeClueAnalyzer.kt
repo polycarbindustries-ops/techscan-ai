@@ -57,7 +57,7 @@ object ApkCodeClueAnalyzer {
                                     } else skipped++
                                 }
                                 lower.endsWith(".so") -> {
-                                    val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_NATIVE_SAMPLE_BYTES) }
+                                    val bytes = zip.getInputStream(entry).use { readPrefix(it, MAX_NATIVE_SAMPLE_BYTES) }
                                     if (bytes != null) {
                                         val before = clues.size
                                         extractNativeStrings(role, entry.name, bytes, clues)
@@ -166,7 +166,20 @@ object ApkCodeClueAnalyzer {
             .replace(value) { it.groupValues[1] + "[REDACTED]" }
         safe = Regex("""(?i)(bearer\s+)[A-Za-z0-9._~-]{12,}""")
             .replace(safe) { it.groupValues[1] + "[REDACTED]" }
+        safe = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)(["']?\s*[:=]\s*["']?)[A-Za-z0-9._~+/-]{8,}""")
+            .replace(safe) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
         return safe.take(180)
+    }
+
+    private fun readPrefix(input: java.io.InputStream, limit: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        while (output.size() < limit) {
+            val count = input.read(buffer, 0, minOf(buffer.size, limit - output.size()))
+            if (count < 0) break
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
     }
 
     private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray? {
