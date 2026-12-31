@@ -650,7 +650,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Smart Asset Collector — GLB / Images") }
             Text(assetCollectionStatus, style = MaterialTheme.typography.bodySmall)
-            Text("Only directly readable files are collected. Check licenses before reuse; encrypted or unsupported bundles are skipped.", style = MaterialTheme.typography.bodySmall)
+            Text("Reuse-safe stock only: Public Domain / CC0 rights must be independently verified. Unknown, proprietary or attribution/permission-required assets are excluded. APK contents alone cannot prove reuse rights, so unverified files are not exported.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
