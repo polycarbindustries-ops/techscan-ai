@@ -16,6 +16,7 @@ object FinalReportValidator {
         "Authorized source-project analysis",
         "Evidence provenance and collection methods",
         "Unknowns and evidence gaps",
+        "CHATGPT ONE-PASS RECONSTRUCTION AND BUILD DIRECTIVE",
         "MANUAL OBSERVATIONS"
     )
 
