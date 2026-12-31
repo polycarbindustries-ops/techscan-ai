@@ -152,7 +152,7 @@ object ApkDexDisassembler {
 
     private fun safeReference(instruction: ReferenceInstruction): String =
         try {
-            var value = ReferenceUtil.getReferenceString(instruction.reference)
+            var value: String = ReferenceUtil.getReferenceString(instruction.reference) ?: "<reference-unavailable>"
             value = Regex("""(?i)([?&](?:token|key|secret|password|auth)=)[^&\s]+""")
                 .replace(value) { it.groupValues[1] + "[REDACTED]" }
             value = Regex("""(?i)(bearer\s+)[A-Za-z0-9._~-]{12,}""")
