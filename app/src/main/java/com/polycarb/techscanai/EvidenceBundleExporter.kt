@@ -40,7 +40,7 @@ object EvidenceBundleExporter {
                 else -> "png"
             }
             val safeName = it.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
-            "screenshots/\u0024{safeName.substringBeforeLast('.', safeName)}.\u0024extension"
+            "screenshots/" + safeName.substringBeforeLast('.', safeName) + "." + extension
         }
         if (screenshot != null && screenshotPath != null) files[screenshotPath] = screenshot.bytes
 
