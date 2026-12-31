@@ -75,6 +75,27 @@ class AndroidParserFixtureTest {
     }
 
     @Test
+    fun rejectsResourceTableChildChunkWithInvalidDeclaredBounds() {
+        val malformed = ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 2) // RES_TABLE_TYPE
+            putShort(2, 12)
+            putInt(4, 20)
+            putInt(8, 1)
+            putShort(12, 0x0200) // RES_TABLE_PACKAGE_TYPE
+            putShort(14, 8)
+            putInt(16, 4) // Smaller than the chunk header.
+        }.array()
+        val apk = zipOf("resources.arsc" to malformed)
+        try {
+            val result = AndroidResourceTableAnalyzer.analyze(apk.absolutePath, emptyList())
+            assertTrue(result.files.isEmpty())
+            assertEquals(1, result.skipped)
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test
     fun boundsOversizedBinaryXmlAndHandlesCorruptZipWithoutThrowing() {
         val oversized = zipOf("AndroidManifest.xml" to ByteArray(256 * 1024 + 1))
         val oversizedResult = AndroidBinaryXmlAnalyzer.analyze(oversized.absolutePath)
