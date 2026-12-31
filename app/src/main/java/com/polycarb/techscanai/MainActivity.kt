@@ -224,8 +224,13 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
         val permissionCaution = if (app.permissions.contains("android.permission.RECORD_AUDIO")) "Microphone permission requested: VERIFIED. Actual use and activation timing are UNKNOWN; voice-chat purpose is only a hypothesis." else "No RECORD_AUDIO permission listed."
         val assetLines = entries.distinct().take(1200).joinToString("\n").ifBlank { "No accessible asset entries found." }
         val engineLines = fingerprints.distinct().joinToString("\n").ifBlank { "No known engine/SDK filename indicators found. This does not prove absence." }
+        val collectedAt = java.time.Instant.now().toString()
         report = """
-TECHSCAN AI — TECHNICAL EVIDENCE REPORT
+# TECHSCAN AI — FINAL CHATGPT REPORT
+
+## Report metadata
+Collection timestamp (UTC): $collectedAt
+Report schema: 1.1
 Finding labels: Verified = directly observed; Probable = heuristic indicator; Unknown = not established.
 
 [APP IDENTITY — VERIFIED]
@@ -261,6 +266,28 @@ ${binaryInventory.report}
 [EVIDENCE COVERAGE]
 ${coverage.report}
 
+## Authorized source-project analysis (separate evidence set)
+${sourceReport.ifBlank { "NOT PROVIDED. No user-selected source project was imported for this scan." }}
+
+## Evidence provenance and collection methods
+- App identity / requested permissions: Android PackageManager metadata.
+- Components / signing / grant flags: PackageManager; signing fingerprint is not independent publisher verification.
+- APK text files: bounded ZIP-entry reads; hashes identify observed bytes; heuristic clues are PROBABLE.
+- DEX/native files: ZIP inventory and SHA-256 where bounded; no decompilation or disassembly.
+- Framework/SDK clues: filename-based heuristics only; presence does not prove active use.
+- Manual observations: user-supplied and not independently verified.
+- Source import: independently selected input; not assumed to match the installed package.
+
+## Reconstruction hypotheses — NOT VERIFIED
+Use only observed PROBABLE clues to form testable hypotheses. Do not invent missing classes, call graphs, APIs, server behavior, game rules or original source. Cite supporting file paths and list alternative explanations.
+
+## Unknowns and evidence gaps
+- Runtime execution paths, screen transitions and performance were not instrumented.
+- Private application data and remote server implementation were not inspected.
+- DEX bytecode and native libraries were inventoried, not decompiled/disassembled.
+- Filename fingerprints can be stale, unused, bundled or misleading.
+- Imported source is not cryptographically linked to the installed APK.
+
 This scan does not recover original source code or proprietary algorithms.
 
 [MANUAL OBSERVATIONS]
@@ -272,7 +299,9 @@ $notes
 [UNKNOWN / NOT COLLECTED]
 Runtime behavior, private app data, server-side logic, complete source, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
 """.trimIndent()
-        val evidence = JSONObject().put("schema_version", "1.0")
+        val evidence = JSONObject().put("schema_version", "1.1")
+            .put("collected_at_utc", collectedAt)
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX/native inventory only", "user-supplied manual observations")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("architecture_indicators", JSONArray(architecture.distinct()))
@@ -308,12 +337,13 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
                 .put("truncated", readableAssetAnalysis.truncated)
                 .put("total_bytes", readableAssetAnalysis.totalBytes)
                 .put("report", readableAssetAnalysis.report))
+            .put("authorized_source_analysis", sourceReport)
             .put("manual_observations", observations).put("user_notes", notes)
             .put("full_text_report", report)
         jsonReport = evidence.toString(2)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
-        masterPrompt = "Analyze this evidence as a senior Android/game software analyst. Separate VERIFIED, PROBABLE and UNKNOWN. Never claim inferred code is original source. Explain architecture and limitations, identify missing evidence, and propose an original improved app design without copying protected code or assets. Explain in Hindi/Hinglish; keep code identifiers unchanged.\n\n" + report
+        masterPrompt = "Read the entire FINAL CHATGPT REPORT first. Confirm target identity, timestamp, sections read, evidence domains and unreadable/missing material. Build an evidence-backed architecture map. Separate VERIFIED, PROBABLE, UNKNOWN and NOT_APPLICABLE. Cite exact evidence paths/locations. Distinguish original source from decompiled approximation and heuristic predictions. List contradictions, alternatives, collection failures and gaps. Never invent call graphs, APIs, server behavior, credentials, source code or test results. Explain reconstruction limits, then propose an original improved implementation with module plan, data models, APIs, UI flows, security requirements and test matrix. Use Hindi/Hinglish; preserve code identifiers.\\n\\n" + report
         status = "Scan completed for ${app.label}. DEX/native inventory and evidence coverage included."
     }
 
