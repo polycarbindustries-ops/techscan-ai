@@ -78,4 +78,50 @@ class SourceCodeAnalyzerTest {
         assertTrue(report.contains("Additional findings omitted from this report: 5"))
         assertFalse(report.contains("301. [MEDIUM] Plain HTTP URL"))
     }
+
+    @Test
+    fun inventoriesPackageJsonAndRequirementsDependencies() {
+        val report = SourceCodeAnalyzer.buildReport(
+            listOf(
+                SourceInput("web/package.json", """{"dependencies":{"react":"^18.2.0"},"devDependencies":{"vite":"^5.0.0"}}"""),
+                SourceInput("python/requirements.txt", "requests==2.31.0\nflask>=3.0")
+            ),
+            skipped = 0,
+            inputName = "dependency-fixture"
+        )
+
+        assertTrue(report.contains("react @ ^18.2.0"))
+        assertTrue(report.contains("vite @ ^5.0.0"))
+        assertTrue(report.contains("requests ==2.31.0"))
+        assertTrue(report.contains("flask >=3.0"))
+        assertTrue(report.contains("DEPENDENCY MANIFEST INVENTORY"))
+    }
+
+    @Test
+    fun inventoriesGradleCoordinatesWithoutExecutingBuildScripts() {
+        val report = SourceCodeAnalyzer.buildReport(
+            listOf(SourceInput("app/build.gradle.kts", """dependencies { implementation("org.example:library:1.2.3") }""")),
+            skipped = 0,
+            inputName = "gradle-fixture"
+        )
+
+        assertTrue(report.contains("org.example:library:1.2.3"))
+        assertTrue(report.contains("build-script execution"))
+    }
+
+    @Test
+    fun ignoresDependencyManifestsInsideExcludedDirectories() {
+        val report = SourceCodeAnalyzer.buildReport(
+            listOf(
+                SourceInput("node_modules/pkg/package.json", """{"dependencies":{"ignored":"1.0"}}"""),
+                SourceInput("src/Main.kt", "class Main")
+            ),
+            skipped = 1,
+            inputName = "excluded-fixture"
+        )
+
+        assertFalse(report.contains("ignored @ 1.0"))
+        assertTrue(report.contains("Dependency coordinates extracted: 0"))
+    }
+
 }
