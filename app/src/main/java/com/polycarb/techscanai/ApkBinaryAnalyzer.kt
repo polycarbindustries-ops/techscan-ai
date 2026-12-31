@@ -46,7 +46,7 @@ object ApkBinaryAnalyzer {
                         val entry = entries.nextElement()
                         if (entry.isDirectory) continue
                         val lower = entry.name.lowercase()
-                        val isDex = lower.matches(Regex(""".*classes(\\d*)\\.dex"""))
+                        val isDex = lower.matches(Regex(""".*classes(\d*)\.dex"""))
                         val isNative = lower.endsWith(".so")
                         if (!isDex && !isNative) continue
                         if (artifacts.size >= MAX_ARTIFACTS) {
