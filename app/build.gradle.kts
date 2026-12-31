@@ -39,4 +39,6 @@ dependencies {
     // Read-only DEX parser/disassembler; imported APK code is never executed.
     implementation("org.smali:dexlib2:2.5.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
