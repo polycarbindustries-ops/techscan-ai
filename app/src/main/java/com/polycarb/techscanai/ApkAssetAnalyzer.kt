@@ -162,7 +162,7 @@ object ApkAssetAnalyzer {
             appendLine("Text files inventoried: " + files.size)
             appendLine("Bytes read: " + total)
             appendLine("Skipped entries/containers: " + skipped + "; bounded/truncated entries: " + truncated)
-            appendLine("Global bounds: $MAX_FILES files, $MAX_FILE_BYTES bytes/file, $MAX_TOTAL_BYTES bytes total across base and split APKs.")
+            appendLine("Global bounds: $MAX_FILES files, $MAX_FILE_BYTES bytes/file, $MAX_TOTAL_BYTES bytes total across base and split APKs; $MAX_ARCHIVE_ENTRIES ZIP entries inspected per APK container.")
             appendLine("Each listed file has a SHA-256 hash of observed bytes and retains its base/split APK provenance.")
             appendLine()
             appendLine("FILE INVENTORY")
