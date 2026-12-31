@@ -1,7 +1,7 @@
 package com.polycarb.techscanai
 object ResearchGapAnalyzer {
  const val MAX_EXPECTED_AREAS=100
- private val defaults=listOf("App identity","Requested permissions","APK assets and resources","Binary XML and resource table","DEX and native code clues","Authorized source project","Dependencies and licences","Architecture and module relationships","Screens and user workflows","Runtime behaviour","Network and server-side behaviour","Asset reuse rights","Security and privacy","Compatibility and performance","Manual observations and screenshot evidence")
+ private val defaults=listOf("App identity","Requested permissions","APK assets and resources","Binary XML and resource table","DEX and native code clues","Engine and framework indicators","Authorized source project","Dependencies and licences","Architecture and module relationships","Screens and user workflows","Runtime behaviour","Network and server-side behaviour","Asset reuse rights","Security and privacy","Compatibility and performance","Manual observations and screenshot evidence")
  fun buildReport(entries:List<EvidenceLedgerEntry>,expectedAreas:List<String> = defaults):String {
   val areas=expectedAreas.filter{it.isNotBlank()}.distinct().take(MAX_EXPECTED_AREAS)
   val ledger=entries.take(EvidenceLedgerBuilder.MAX_ENTRIES)
