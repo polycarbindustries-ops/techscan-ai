@@ -47,7 +47,7 @@ object ApkCodeClueAnalyzer {
                         if (!entry.isDirectory) {
                             val lower = entry.name.lowercase()
                             when {
-                                lower.matches(Regex(""" .*classes(\\d*)\\.dex""".trim())) -> {
+                                lower.matches(Regex(""".*classes(\d*)\.dex""")) -> {
                                     if (entry.size in 112..MAX_DEX_BYTES.toLong()) {
                                         val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_DEX_BYTES) }
                                         if (bytes != null) {
