@@ -1,0 +1,45 @@
+package com.polycarb.techscanai
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class ChatGptDossierBuilderTest {
+    private fun evidence(): String = JSONObject()
+        .put("schema_version", "1.6")
+        .put("collected_at_utc", "2026-12-31T00:00:00Z")
+        .put("app", JSONObject().put("name", "Sample Game").put("package", "example.game").put("version", "1"))
+        .put("evidence_ledger", JSONObject().put("entries", org.json.JSONArray()))
+        .put("evidence_coverage", JSONObject().put("score", 0))
+        .put("unity_structure", JSONObject().put("indicator_paths", org.json.JSONArray()))
+        .put("research_completeness", JSONObject().put("evidence_records", JSONObject()))
+        .put("full_text_report", "Readable report")
+        .toString(2)
+
+    @Test fun createsSingleFileWithReadableReportAndCompleteJsonAppendix() {
+        val result = ChatGptDossierBuilder.build("Readable report body", evidence())
+        assertTrue(result.status, result.ready)
+        assertTrue(result.content.contains("BEGIN COMPLETE HUMAN-READABLE FINAL REPORT"))
+        assertTrue(result.content.contains(ChatGptDossierBuilder.JSON_START))
+        assertTrue(result.content.contains(ChatGptDossierBuilder.JSON_END))
+        assertTrue(result.content.contains("example.game"))
+        val jsonText = result.content.substringAfter(ChatGptDossierBuilder.JSON_START).substringBefore(ChatGptDossierBuilder.JSON_END).trim()
+        assertEquals("Sample Game", JSONObject(jsonText).getJSONObject("app").getString("name"))
+        assertEquals(result.byteCount, result.content.toByteArray(Charsets.UTF_8).size)
+        assertEquals(64, result.evidenceJsonSha256.length)
+        assertEquals(64, result.reportSha256.length)
+    }
+
+    @Test fun refusesMalformedEvidenceJson() {
+        val result = ChatGptDossierBuilder.build("Readable report", "{broken")
+        assertFalse(result.ready)
+        assertTrue(result.content.isEmpty())
+        assertTrue(result.status.contains("invalid"))
+    }
+
+    @Test fun refusesMissingEvidenceSectionsInsteadOfMakingAnIncompleteDossier() {
+        val result = ChatGptDossierBuilder.build("Readable report", """{"app":{"name":"A","package":"a","version":"1"}}""")
+        assertFalse(result.ready)
+        assertTrue(result.status.contains("evidence_ledger"))
+    }
+}
