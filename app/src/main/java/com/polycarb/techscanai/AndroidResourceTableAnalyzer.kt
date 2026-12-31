@@ -134,7 +134,7 @@ object AndroidResourceTableAnalyzer {
             val chunkType = u16(b, cursor)
             val hSize = u16(b, cursor + 2)
             val size = u32(b, cursor + 4).toInt()
-            require(hSize >= 8 && size >= hSize && cursor.toLong() + size <= chunkEnd) { "invalid resource table child chunk bounds at offset $cursor" }
+            if (hSize == 0 && size == 0) break // Zero-filled trailing padding is not a child chunk.\n            require(hSize >= 8 && size >= hSize && cursor.toLong() + size <= chunkEnd) { "invalid resource table child chunk bounds at offset $cursor" }
             when (chunkType) {
                 RES_STRING_POOL_TYPE -> {
                     val strings = parseStringPool(b, cursor, size)
