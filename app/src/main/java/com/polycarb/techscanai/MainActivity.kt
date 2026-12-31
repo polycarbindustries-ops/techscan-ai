@@ -123,6 +123,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var jsonReport by remember { mutableStateOf("") }
     var csvReport by remember { mutableStateOf("") }
     var masterPrompt by remember { mutableStateOf("") }
+    var chatGptDossier by remember { mutableStateOf("") }
+    var dossierStatus by remember { mutableStateOf("Single-file dossier is generated after a successful scan.") }
     var deepResearchPrompt by remember { mutableStateOf("") }
     var assetCollection by remember { mutableStateOf<VisualAssetCollection?>(null) }
     var assetStatus by remember { mutableStateOf("No assets collected yet.") }
@@ -732,6 +734,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("report", reportValidation.report))
             .put("full_text_report", report)
         jsonReport = evidence.toString(2)
+        val dossierResult = ChatGptDossierBuilder.build(report, jsonReport)
+        chatGptDossier = if (dossierResult.ready) dossierResult.content else ""
+        dossierStatus = dossierResult.status
         deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached"), "evidence_total" to ledger.entries.size.toString(), "evidence_verified" to verifiedEvidenceCount.toString(), "evidence_probable" to probableEvidenceCount.toString(), "evidence_unknown" to unknownEvidenceCount.toString(), "evidence_assumed" to completeness.assumed.toString(), "duplicate_record_candidates" to completeness.duplicateRecords.toString(), "missing_provenance_records" to completeness.missingProvenanceRecords.toString(), "analyzer_stage_score_percent" to completeness.stageScore.toString(), "research_pack_integrity_at_scan" to "NOT_CHECKED").joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
@@ -745,7 +750,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { refresh() }) { Text("Refresh apps") }
-            OutlinedButton(onClick = { selected = null; report = ""; status = "Select an app to scan." }) { Text("Home") }
+            OutlinedButton(onClick = { selected = null; report = ""; chatGptDossier = ""; dossierStatus = "Single-file dossier is generated after a successful scan."; status = "Select an app to scan." }) { Text("Home") }
         }
         Spacer(Modifier.height(8.dp))
         Text(appListStatus, style = MaterialTheme.typography.bodySmall)
@@ -886,6 +891,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             if (report.isNotBlank()) {
                 Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export final ChatGPT report (.txt)") }
                 Text("Final ChatGPT report ready. Includes evidence provenance, source analysis, coverage, unknowns, and pre-export validation.")
+                Button(onClick = { onExport("dossier", chatGptDossier) }, enabled = chatGptDossier.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Export single-file ChatGPT reconstruction dossier (.txt)") }
+                Text(dossierStatus, style = MaterialTheme.typography.bodySmall)
+                Text("This one file contains the complete readable report plus the complete structured evidence JSON appendix. It is the preferred single attachment for ChatGPT; the ZIP remains the full multi-file evidence pack.", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.json)") }
                 OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
                 OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
@@ -895,7 +903,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
                 Text("Research mode: attach the deep research prompt with the final report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
-                    val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "")
+                    val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "", chatGptDossier)
                     val audit = ResearchPackAudit.validate(bundle)
                     researchPackAuditReport = audit.report
                     if (audit.ready) onExportZip(bundle)
