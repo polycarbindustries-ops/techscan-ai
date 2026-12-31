@@ -641,7 +641,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         status = "Scan complete for ${app.label}. Includes: source appendix (if imported), DEX structure, bounded Smali-like listing, native clues, inventories, and evidence coverage."
     }
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 36.dp)) {
         Text("TechScan AI", style = MaterialTheme.typography.headlineMedium)
         Text("Offline-first technical evidence collector")
         Spacer(Modifier.height(12.dp))
@@ -703,7 +703,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                     try {
                         launchIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                         context.startActivity(launchIntent)
-                        inspectionStatus = "Opened " + target.label + ". Sign in yourself if needed. Do not enter passwords/OTPs into TechScan AI. Return here and record visible screens and behavior."
+                        inspectionStatus = "Opened " + target.label + ". Sign in directly if needed—never enter passwords or OTPs into TechScan AI. Return here to record what you see."
                     } catch (e: Exception) {
                         inspectionStatus = "Could not open target app: " + e.javaClass.simpleName
                     }
@@ -749,7 +749,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                         val result = ApkVisualAssetCollector.collect(target.apkPath, target.splitApkPaths)
                         withContext(Dispatchers.Main) {
                             assetCollection = result
-                            assetStatus = "Collected ${result.assets.size} asset(s); ${result.skipped} skipped; ${result.duplicates} duplicate(s). Unknown rights remain quarantined."
+                            assetStatus = "Collected ${result.assets.size} assets • ${result.skipped} skipped • ${result.duplicates} duplicates. Assets with unknown rights remain quarantined."
                             if (report.isNotBlank()) report += "\n\n" + result.report
                             assetCollecting = false
                         }
@@ -766,7 +766,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text(assetStatus, style = MaterialTheme.typography.bodySmall)
             if (assetCollection != null) {
                 OutlinedButton(onClick = { onExportAssetZip(assetCollection!!.archive) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Export Smart Asset Stock ZIP")
+                    Text("Export asset stock (ZIP)")
                 }
             }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
