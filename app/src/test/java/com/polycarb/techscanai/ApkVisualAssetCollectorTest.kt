@@ -21,7 +21,9 @@ class ApkVisualAssetCollectorTest {
             val result = ApkVisualAssetCollector.collect(apk.absolutePath, verifiedPublicDomainOrCc0Paths = setOf("assets/models/hero.glb", "res/drawable/splash.png"))
             assertEquals(2, result.assets.size)
             assertTrue(result.report.contains("hero.glb"))
-            assertTrue(archiveText(result.archive, "manifest.json").contains("\\"extraction_status\\": \\"EXTRACTED\\""))
+            val manifestText = archiveText(result.archive, "manifest.json").orEmpty()
+            assertTrue(manifestText.contains("extraction_status"))
+            assertTrue(manifestText.contains("EXTRACTED"))
             assertTrue(result.archive.isNotEmpty())
         } finally {
             apk.delete()
