@@ -10,7 +10,7 @@ object ResearchGapAnalyzer {
         "Automated tests" to listOf("src/test/", "src/androidTest/", "test/", "tests/")
     )
     fun buildReport(files: List<SourceInput>, skipped: Int): String {
-        val paths = files.take(MAX_FILES).map { it.path.replace('\\\\', '/') }
+        val paths = files.take(MAX_FILES).map { it.path }
         val normalized = paths.map { it.substringAfterLast('/') }
         return buildString {
             appendLine("[RESEARCH EVIDENCE GAPS — HEURISTIC]")
