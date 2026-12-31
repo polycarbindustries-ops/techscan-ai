@@ -206,7 +206,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
             }
         } catch (e: Exception) { entries.add("APK inventory unavailable: ${e.message}") }
 
-        val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath)
+        val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val coverage = EvidenceCoverageCalculator.calculate(
@@ -330,11 +330,12 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
                 .put("report", coverage.report))
             .put("readable_asset_analysis", JSONObject()
                 .put("files", JSONArray(readableAssetAnalysis.files.map { file -> JSONObject()
-                    .put("path", file.path).put("bytes", file.bytes).put("sha256", file.sha256)
+                    .put("apk_role", file.apkRole).put("path", file.path).put("bytes", file.bytes).put("sha256", file.sha256)
                     .put("lines", file.lines).put("language", file.language) }))
                 .put("observations", JSONArray(readableAssetAnalysis.observations))
                 .put("skipped", readableAssetAnalysis.skipped)
                 .put("truncated", readableAssetAnalysis.truncated)
+                .put("containers_inspected", readableAssetAnalysis.containersInspected)
                 .put("total_bytes", readableAssetAnalysis.totalBytes)
                 .put("report", readableAssetAnalysis.report))
             .put("authorized_source_analysis", sourceReport)
