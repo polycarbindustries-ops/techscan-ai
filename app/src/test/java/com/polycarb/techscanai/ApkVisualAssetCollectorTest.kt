@@ -66,9 +66,11 @@ class ApkVisualAssetCollectorTest {
         )
         try {
             val result = ApkVisualAssetCollector.collect(apk.absolutePath)
-            assertTrue(result.assets.isEmpty())
-            assertTrue(result.skipped >= 2)
-            assertTrue(result.report.contains("VERIFIED PUBLIC DOMAIN / CC0 ONLY"))
+            assertEquals(2, result.assets.size)
+            assertTrue(result.assets.all { it.licenseStatus == "UNVERIFIED_QUARANTINE" })
+            assertTrue(result.assets.all { it.stockPath.startsWith("UNVERIFIED/") })
+            assertTrue(result.report.contains("UNVERIFIED quarantine: 2"))
+            assertTrue(result.archive.isNotEmpty())
         } finally {
             apk.delete()
         }
