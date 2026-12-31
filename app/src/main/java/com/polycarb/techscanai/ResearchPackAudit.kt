@@ -67,7 +67,11 @@ object ResearchPackAudit {
                 if (!isSafePath(path)) { issues.add("Manifest contains an unsafe path: " + path.take(160)); continue }
                 if (path == "manifest.json") { issues.add("Manifest must not include its own hash entry."); continue }
                 if (listed.containsKey(path)) { issues.add("Manifest contains duplicate path: " + path); continue }
-                listed[path] = item.getInt("bytes") to item.getString("sha256")
+                val expectedBytes = item.getInt("bytes")
+                val expectedHash = item.getString("sha256")
+                if (expectedBytes < 0) { issues.add("Manifest contains a negative byte size: " + path); continue }
+                if (!Regex("(?i)^[a-f0-9]{64}$").matches(expectedHash)) { issues.add("Manifest contains an invalid SHA-256 value: " + path); continue }
+                listed[path] = expectedBytes to expectedHash
             }
         } catch (_: Exception) { issues.add("Manifest bundle_contents is missing or malformed.") }
         val payloadPaths = files.keys - "manifest.json"
@@ -90,7 +94,19 @@ object ResearchPackAudit {
             files[path]?.let { bytes -> try { decodeUtf8(bytes) } catch (_: Exception) { issues.add("Required TXT file is not valid UTF-8: " + path) } }
         }
         files["evidence.json"]?.let { bytes -> try { JSONObject(decodeUtf8(bytes)) } catch (_: Exception) { issues.add("evidence.json is not valid UTF-8 JSON.") } }
-        if (manifest.optString("schema_version").isBlank()) issues.add("Manifest schema_version is missing.")
+        if (manifest.optString("schema_version") != "1.0") issues.add("Manifest schema_version is missing or unsupported.")
+        val screenshot = manifest.optJSONObject("screenshot")
+        if (screenshot?.optBoolean("included", false) == true) {
+            val screenshotPath = screenshot.optString("path")
+            val screenshotBytes = files[screenshotPath]
+            if (!isSafePath(screenshotPath)) issues.add("Screenshot manifest path is unsafe.")
+            else if (screenshotBytes == null) issues.add("Screenshot manifest references a missing file.")
+            else {
+                if (screenshot.optInt("bytes", -1) != screenshotBytes.size) issues.add("Screenshot metadata byte-size mismatch.")
+                if (screenshot.optString("sha256") != sha256(screenshotBytes)) issues.add("Screenshot metadata SHA-256 mismatch.")
+                if (!listed.containsKey(screenshotPath)) issues.add("Screenshot file is not included in bundle_contents.")
+            }
+        }
         return result(entriesSeen, verified, issues)
     }
 
@@ -99,6 +115,7 @@ object ResearchPackAudit {
         val report = buildString {
             appendLine("TECHSCAN AI — RESEARCH PACK INTEGRITY AUDIT")
             appendLine("Upload structure ready: " + if (ready) "YES" else "NO")
+            appendLine("Structural/hash integrity: " + if (ready) "PASS" else "FAIL")
             appendLine("Archive entries observed: " + entries)
             appendLine("Payload files hash-verified: " + verified)
             appendLine("Issues: " + issues.size)

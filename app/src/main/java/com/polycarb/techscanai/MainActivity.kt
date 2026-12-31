@@ -296,35 +296,48 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val entries = mutableListOf<String>()
         val fingerprints = mutableListOf<String>()
         val architecture = mutableListOf<String>()
-        try {
-            if (app.apkPath.isNotBlank()) ZipFile(app.apkPath).use { zip ->
-                val e = zip.entries()
-                while (e.hasMoreElements()) {
-                    val name = e.nextElement().name
-                    if (name.startsWith("assets/") || name.startsWith("res/") ||
-                        name.endsWith(".so") || name.endsWith(".dex") ||
-                        name.endsWith(".png") || name.endsWith(".webp") ||
-                        name.endsWith(".jpg") || name.endsWith(".ogg") ||
-                        name.endsWith(".mp3") || name.endsWith(".ttf") ||
-                        name.endsWith(".otf")) entries.add(name)
-                    val lower = name.lowercase()
-                    when {
-                        "assets/capacitor.config.json" in lower -> architecture.add("Capacitor config: $name")
-                        "capacitor.plugins.json" in lower -> architecture.add("Capacitor plugin registry: $name")
-                        "cordova.js" in lower || "cordova_plugins.js" in lower -> architecture.add("Cordova bridge: $name")
-                        "assets/public/index.html" in lower -> architecture.add("Packaged web entry: $name")
-                        "unity" in lower -> fingerprints.add("Unity indicator: $name")
-                        "godot" in lower -> fingerprints.add("Godot indicator: $name")
-                        "unreal" in lower || "ue4" in lower -> fingerprints.add("Unreal indicator: $name")
-                        "cocos" in lower -> fingerprints.add("Cocos indicator: $name")
-                        "libflutter" in lower -> fingerprints.add("Flutter indicator: $name")
-                        "photon" in lower -> fingerprints.add("Photon SDK indicator: $name")
-                        "firebase" in lower -> fingerprints.add("Firebase indicator: $name")
-                        "admob" in lower || "play-services-ads" in lower -> fingerprints.add("Ads SDK indicator: $name")
+        var inventorySkipped = 0
+        var inventoryTruncated = 0
+        var inventoryContainers = 0
+        val inventoryLimitPerContainer = 10_000
+        val apkContainers = listOf("base" to app.apkPath) + app.splitApkPaths.mapIndexed { index, path -> "split-${index + 1}" to path }
+        apkContainers.forEach { (role, apkPath) ->
+            if (apkPath.isBlank()) { inventorySkipped++; return@forEach }
+            try {
+                ZipFile(apkPath).use { zip ->
+                    inventoryContainers++
+                    val e = zip.entries()
+                    var inspected = 0
+                    while (e.hasMoreElements() && inspected < inventoryLimitPerContainer) {
+                        val name = e.nextElement().name
+                        inspected++
+                        val located = "$role:$name"
+                        if (name.startsWith("assets/") || name.startsWith("res/") ||
+                            name.endsWith(".so") || name.endsWith(".dex") ||
+                            name.endsWith(".png") || name.endsWith(".webp") ||
+                            name.endsWith(".jpg") || name.endsWith(".ogg") ||
+                            name.endsWith(".mp3") || name.endsWith(".ttf") ||
+                            name.endsWith(".otf")) entries.add(located)
+                        val lower = name.lowercase()
+                        when {
+                            "assets/capacitor.config.json" in lower -> architecture.add("$role: Capacitor config: $name")
+                            "capacitor.plugins.json" in lower -> architecture.add("$role: Capacitor plugin registry: $name")
+                            "cordova.js" in lower || "cordova_plugins.js" in lower -> architecture.add("$role: Cordova bridge: $name")
+                            "assets/public/index.html" in lower -> architecture.add("$role: Packaged web entry: $name")
+                            "unity" in lower -> fingerprints.add("$role: Unity indicator: $name")
+                            "godot" in lower -> fingerprints.add("$role: Godot indicator: $name")
+                            "unreal" in lower || "ue4" in lower -> fingerprints.add("$role: Unreal indicator: $name")
+                            "cocos" in lower -> fingerprints.add("$role: Cocos indicator: $name")
+                            "libflutter" in lower -> fingerprints.add("$role: Flutter indicator: $name")
+                            "photon" in lower -> fingerprints.add("$role: Photon SDK indicator: $name")
+                            "firebase" in lower -> fingerprints.add("$role: Firebase SDK indicator: $name")
+                            "admob" in lower || "play-services-ads" in lower -> fingerprints.add("$role: Ads SDK indicator: $name")
+                        }
                     }
+                    if (e.hasMoreElements()) inventoryTruncated++
                 }
-            }
-        } catch (e: Exception) { entries.add("APK inventory unavailable: ${e.message}") }
+            } catch (_: Exception) { inventorySkipped++ }
+        }
 
         val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
@@ -382,6 +395,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             addLedger("DEP-UNKNOWN", "Dependencies and licences", "Dependency manifests and licence rights were not supplied.", "UNKNOWN", "TechScan collection state", "Dependency manifests", "Not collected", "NOT_RATED")
             addLedger("ARCH-UNKNOWN", "Architecture and module relationships", "Source architecture cannot be mapped without source files.", "UNKNOWN", "TechScan collection state", "Source project", "Not collected", "NOT_RATED")
         }
+        addLedger("GAMEPLAY-UNKNOWN", "Gameplay rules and core loop", "Exact game rules, turn/state transitions, scoring and win conditions were not independently verified by this static scan.", "UNKNOWN", "TechScan scope", "Runtime gameplay rules", "Not collected", "NOT_RATED", "User notes may provide clues but do not independently establish the complete rule system.")
         if (observations.isNotBlank()) addLedger("OBS-USER", "Screens and user workflows", "User supplied manual observations are available.", "PROBABLE", "User statement", "Manual observations field", "Manual user observation; not independently corroborated", "LOW")
         else addLedger("OBS-UNKNOWN", "Screens and user workflows", "No manual screen/workflow observations were supplied.", "UNKNOWN", "TechScan collection state", "Manual observations field", "Not collected", "NOT_RATED")
         addLedger("RUNTIME-UNKNOWN", "Runtime behaviour", "Runtime execution paths and live behaviour were not instrumented.", "UNKNOWN", "TechScan scope", "Runtime observation", "Not collected", "NOT_RATED")
@@ -394,6 +408,21 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             }
         } else addLedger("RIGHTS-UNKNOWN", "Asset reuse rights", "No independent rights verification was performed for collected assets.", "UNKNOWN", "TechScan scope", "Asset licence review", "Not collected", "NOT_RATED")
         if (screenshotEvidence != null) addLedger("SHOT-USER", "Manual observations and screenshot evidence", "User-selected screenshot file and SHA-256 metadata are attached.", "VERIFIED", "User-selected image", screenshotEvidence!!.fileName, "File metadata and SHA-256 recorded; image content not interpreted", "HIGH", "Review screenshot for private content before sharing.")
+        fingerprints.distinct().take(100).forEachIndexed { index, clue ->
+            addLedger("SDK-CLUE-${index + 1}", "Engine and framework indicators", "Possible engine/SDK clue observed: $clue", "PROBABLE", "Installed APK ZIP inventory", clue, "Filename/path heuristic", "MEDIUM", "File-name indicators do not prove the SDK is initialized, active or used for a specific feature.")
+        }
+        architecture.distinct().take(100).forEachIndexed { index, clue ->
+            addLedger("ARCH-CLUE-${index + 1}", "Architecture and module relationships", "Possible hybrid/web architecture clue observed: $clue", "PROBABLE", "Installed APK ZIP inventory", clue, "Filename/path heuristic", "MEDIUM", "A config or bridge file does not establish the complete runtime architecture.")
+        }
+        val unityStructure = UnityStructureAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        unityStructure.indicators.take(100).forEachIndexed { index, path ->
+            addLedger("UNITY-PATH-${index + 1}", "Engine and framework indicators", "Unity-related APK path observed: $path", "VERIFIED", "Installed APK ZIP container", path, "Bounded ZIP path fingerprint", "HIGH", "Path presence does not prove runtime use or reveal game logic.")
+        }
+        if (unityStructure.indicators.isNotEmpty()) {
+            addLedger("UNITY-FINGERPRINT", "Engine and framework indicators", "Unity engine is a PROBABLE packaging fingerprint based on observed Unity-related paths.", "PROBABLE", "Installed APK ZIP containers", "Unity package structure fingerprint", "Filename/path heuristic", "MEDIUM", "No Unity project, scenes, serialized assets, source code or runtime behavior was recovered.")
+        } else {
+            addLedger("UNITY-UNKNOWN", "Engine and framework indicators", "No recognized Unity package paths were found within the bounded inspection.", "UNKNOWN", "Installed APK ZIP containers", "Unity package structure fingerprint", "Bounded ZIP path fingerprint", "NOT_RATED", "This does not prove Unity is absent.")
+        }
         val ledger = EvidenceLedgerBuilder.build(ledgerEntries)
         val verifiedEvidenceCount = ledger.entries.count { it.label == "VERIFIED" }
         val probableEvidenceCount = ledger.entries.count { it.label == "PROBABLE" }
@@ -403,7 +432,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("Verified: $verifiedEvidenceCount | Probable: $probableEvidenceCount | Unknown: $unknownEvidenceCount")
             appendLine("Analyzer outputs (counts are observed results; zero does not mean failure):")
             appendLine("Package metadata: ${formatCount(packageMetadataAnalysis.components.size)} components, ${formatCount(packageMetadataAnalysis.permissions.size)} permissions — COMPLETED")
-            appendLine("Selected APK entries (filtered file types): ${formatCount(entries.distinct().size)} — ${if (entries.any { it.startsWith("APK inventory unavailable:") }) "PARTIAL" else "COMPLETED"}")
+            appendLine("Selected APK entries (filtered file types): ${formatCount(entries.distinct().size)} across ${formatCount(inventoryContainers)} containers; ${formatCount(inventorySkipped)} skipped, ${formatCount(inventoryTruncated)} truncated — ${if (inventorySkipped > 0 || inventoryTruncated > 0) "PARTIAL" else "COMPLETED"}")
             appendLine("Readable APK assets: ${formatCount(readableAssetAnalysis.files.size)} files, ${formatCount(readableAssetAnalysis.skipped)} skipped — COMPLETED")
             appendLine("DEX/native inventory: ${formatCount(binaryInventory.dexCount)} DEX, ${formatCount(binaryInventory.nativeCount)} native libraries, ${formatCount(binaryInventory.skipped)} skipped — COMPLETED")
             appendLine("DEX listing: ${formatCount(dexDisassembly.classesRead)} classes, ${formatCount(dexDisassembly.methodsRead)} methods, ${formatCount(dexDisassembly.instructionsRead)} instructions, ${formatCount(dexDisassembly.skipped)} skipped — COMPLETED")
@@ -411,9 +440,27 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("Resource table: ${formatCount(resourceTableAnalysis.files.size)} ${if (resourceTableAnalysis.files.size == 1) "file" else "files"}, ${formatCount(resourceTableAnalysis.skipped)} skipped — COMPLETED")
             appendLine("Authorized source: ${if (sourceReport.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
             appendLine("Manual observations: ${if (observations.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
-            appendLine("Visual assets: ${formatCount(assetCollection?.assets?.size ?: 0)} collected — ${if (assetCollection == null) "NOT RUN" else "COMPLETED"}")
+            appendLine("Visual assets: ${formatCount(assetCollection?.assets?.size ?: 0)} collected, ${formatCount(assetCollection?.skipped ?: 0)} skipped — ${when { assetCollection == null -> "NOT RUN"; (assetCollection?.skipped ?: 0) > 0 -> "PARTIAL"; else -> "COMPLETED" }}")
         }.trim()
-        evidenceSummary = evidenceSummaryText
+        val researchStages = listOf(
+            ResearchStage("Package metadata", if (p != null) "COMPLETED" else "UNKNOWN", packageMetadataAnalysis.components.size + packageMetadataAnalysis.permissions.size, detail = "Installed package metadata; declarations do not prove runtime use."),
+            ResearchStage("Filtered APK ZIP inventory", if (inventorySkipped > 0 || inventoryTruncated > 0) "PARTIAL" else "COMPLETED", entries.distinct().size, inventorySkipped + inventoryTruncated, "Selected entry types only; bounded to $inventoryLimitPerContainer entries per APK across base and split APKs."),
+            ResearchStage("Readable APK text assets", if (readableAssetAnalysis.skipped > 0 || readableAssetAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", readableAssetAnalysis.files.size, readableAssetAnalysis.skipped, "Bounded text extraction."),
+            ResearchStage("DEX and native inventory", if (binaryInventory.skipped > 0) "PARTIAL" else "COMPLETED", binaryInventory.dexCount + binaryInventory.nativeCount, binaryInventory.skipped, "Inventory is not source recovery."),
+            ResearchStage("DEX structure listing", if (dexDisassembly.skipped > 0 || dexDisassembly.truncated) "PARTIAL" else "COMPLETED", dexDisassembly.classesRead + dexDisassembly.methodsRead, dexDisassembly.skipped, "Bounded metadata/opcode listing."),
+            ResearchStage("Compiled Android XML", if (binaryXmlAnalysis.skipped > 0 || binaryXmlAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", binaryXmlAnalysis.files.size, binaryXmlAnalysis.skipped, "Selected XML only; resource references may remain unresolved."),
+            ResearchStage("Android resource table", if (resourceTableAnalysis.skipped > 0 || resourceTableAnalysis.truncated) "PARTIAL" else "COMPLETED", resourceTableAnalysis.files.size, resourceTableAnalysis.skipped, "Bounded parser; not a complete runtime resolver."),
+            ResearchStage("Unity package structure", if (unityStructure.skippedContainers > 0 || unityStructure.truncatedContainers > 0) "PARTIAL" else "COMPLETED", unityStructure.indicators.size, unityStructure.skippedContainers + unityStructure.truncatedContainers, "Path fingerprint only; no scenes or serialized asset parsing."),
+            ResearchStage("Authorized source project", if (sourceReport.isNotBlank()) "COMPLETED" else "NOT_RUN", detail = if (sourceReport.isNotBlank()) "User-selected source files were supplied." else "No authorized source project supplied."),
+            ResearchStage("Manual screen/gameplay observations", if (observations.isNotBlank()) "COMPLETED" else "NOT_RUN", detail = "User notes are not independently corroborated."),
+            ResearchStage("Runtime gameplay and navigation tests", "NOT_RUN", detail = "TechScan does not automatically exercise the target app."),
+            ResearchStage("User-selected screenshot", if (screenshotEvidence != null) "COMPLETED" else "NOT_RUN", detail = "Image content is not interpreted by the current scanner."),
+            ResearchStage("Visual asset extraction", when { assetCollection == null -> "NOT_RUN"; assetCollection!!.skipped > 0 -> "PARTIAL"; else -> "COMPLETED" }, assetCollection?.assets?.size ?: 0, assetCollection?.skipped ?: 0, "Bounded asset collection; rights remain separate."),
+            ResearchStage("Private server-side implementation", "NOT_RUN", detail = "Not inspected; no private endpoint probing.")
+        )
+        val completeness = ResearchCompletenessAnalyzer.analyze(ledger.entries, researchStages, "NOT_CHECKED")
+        val finalEvidenceSummaryText = evidenceSummaryText + "\n\n" + completeness.report
+        evidenceSummary = finalEvidenceSummaryText
         val researchGapReport = ResearchGapAnalyzer.buildReport(ledger.entries)
         researchAnalysisReport = researchGapReport
         report = """
@@ -421,7 +468,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
 
 ## Report metadata
 Collection timestamp (UTC): $collectedAt
-Report schema: 1.4
+Report schema: 1.6
 Finding labels: Verified = directly observed; Probable = heuristic indicator; Unknown = not established.
 
 [APP IDENTITY — VERIFIED]
@@ -441,6 +488,9 @@ $architectureLines
 
 [ENGINE / SDK FINGERPRINTS — PROBABLE]
 $engineLines
+
+[UNITY PACKAGE STRUCTURE FINGERPRINT]
+${unityStructure.report}
 
 [APK CONTENT INVENTORY — VERIFIED FILENAMES]
 $assetLines
@@ -555,15 +605,15 @@ ${screenshotEvidence?.let { "File: ${it.fileName}\nMIME: ${it.mimeType}\nBytes: 
 [UNKNOWN / NOT COLLECTED]
 Runtime behavior, private app data, server-side logic, source files not supplied by the user, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
 """.trimIndent()
-        report += "\n\n## Scan evidence counts and analyzer status\n\n" + evidenceSummaryText
+        report += "\n\n## Scan evidence counts and analyzer status\n\n" + finalEvidenceSummaryText
         report += "\n\n" + ledger.markdown
         report += "\n\n" + (sourceArchitectureReport.ifBlank { "SOURCE ARCHITECTURE MAP: UNKNOWN — no authorized source project was imported." })
         report += "\n\n" + researchGapReport
         if (cleanRoomBrief.isNotBlank()) report += "\n\n" + cleanRoomBrief
         if (assetCollection != null) report += "\n\n" + assetCollection!!.report
-        val evidence = JSONObject().put("schema_version", "1.5")
+        val evidence = JSONObject().put("schema_version", "1.6")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "bounded Unity package structure path fingerprint", "research completeness and evidence quality audit")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -571,6 +621,11 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("verified", verifiedEvidenceCount)
                 .put("probable", probableEvidenceCount)
                 .put("unknown", unknownEvidenceCount)
+                .put("assumed", completeness.assumed)
+                .put("not_applicable", completeness.notApplicable)
+                .put("duplicate_record_candidates", completeness.duplicateRecords)
+                .put("missing_provenance_records", completeness.missingProvenanceRecords)
+                .put("analyzer_stage_score_percent", completeness.stageScore)
                 .put("analyzer_outputs", JSONArray(listOf(
                     "Package metadata: ${packageMetadataAnalysis.components.size} components; ${packageMetadataAnalysis.permissions.size} permissions",
                     "APK ZIP inventory: ${entries.distinct().size} entries",
@@ -578,10 +633,13 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                     "DEX/native inventory: ${binaryInventory.dexCount} DEX; ${binaryInventory.nativeCount} native libraries",
                     "DEX listing: ${dexDisassembly.classesRead} classes; ${dexDisassembly.methodsRead} methods; ${dexDisassembly.instructionsRead} instructions",
                     "Binary XML: ${binaryXmlAnalysis.files.size} files; ${binaryXmlAnalysis.skipped} skipped",
-                    "Resource table: ${resourceTableAnalysis.files.size} files; ${resourceTableAnalysis.skipped} skipped"
+                    "Resource table: ${resourceTableAnalysis.files.size} files; ${resourceTableAnalysis.skipped} skipped",
+                    "Unity structure: ${unityStructure.indicators.size} paths; ${unityStructure.skippedContainers} skipped containers; ${unityStructure.truncatedContainers} truncated"
                 ))))
             .put("architecture_indicators", JSONArray(architecture.distinct()))
             .put("sdk_fingerprints", JSONArray(fingerprints.distinct()))
+            .put("unity_structure", JSONObject(unityStructure.json))
+            .put("research_completeness", JSONObject(completeness.json))
             .put("apk_inventory", JSONArray(entries.distinct()))
             .put("package_metadata", JSONObject()
                 .put("components", JSONArray(packageMetadataAnalysis.components))
@@ -676,8 +734,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         jsonReport = evidence.toString(2)
         deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
-        csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached")).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
-        masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
+        csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached"), "evidence_total" to ledger.entries.size.toString(), "evidence_verified" to verifiedEvidenceCount.toString(), "evidence_probable" to probableEvidenceCount.toString(), "evidence_unknown" to unknownEvidenceCount.toString(), "evidence_assumed" to completeness.assumed.toString(), "duplicate_record_candidates" to completeness.duplicateRecords.toString(), "missing_provenance_records" to completeness.missingProvenanceRecords.toString(), "analyzer_stage_score_percent" to completeness.stageScore.toString(), "research_pack_integrity_at_scan" to "NOT_CHECKED").joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
+        masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Review the Unity package path fingerprint and its limits, research-completeness report, evidence-quality metrics, analyzer execution states and research gaps. Never treat the analyzer-stage execution score as a percentage of the app understood. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
         status = "Scan complete for ${app.label}."
     }
 
@@ -815,7 +873,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             }, enabled = !assetCollecting, modifier = Modifier.fillMaxWidth()) {
                 Text(if (assetCollecting) "Collecting assets..." else "Collect visual assets")
             }
-            Text("Supported: GLB, GLTF, images, and KTX.", style = MaterialTheme.typography.bodySmall)
+            Text("Supported: GLB, GLTF, images, and KTX. After collection, run Scan again to refresh the evidence ledger and final report.", style = MaterialTheme.typography.bodySmall)
             Text(assetStatus, style = MaterialTheme.typography.bodySmall)
             if (assetCollection != null) {
                 OutlinedButton(onClick = { onExportAssetZip(assetCollection!!.archive) }, modifier = Modifier.fillMaxWidth()) {
@@ -823,6 +881,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            Text("For useful runtime evidence, record: screen name | action taken | expected result | observed result | screenshot reference. These are user observations, not automatic tests.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
                 Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export final ChatGPT report (.txt)") }

@@ -16,6 +16,8 @@ object FinalReportValidator {
         "DEX / NATIVE CODE STRINGS",
         "DEX STRUCTURE AND BOUNDED SMALI-LIKE LISTING",
         "ANDROID BINARY XML",
+        "UNITY PACKAGE STRUCTURE FINGERPRINT",
+        "RESEARCH COMPLETENESS AND EVIDENCE QUALITY",
         "APK CODE RECOVERY STATUS",
         "Full source-code appendix status",
         "GAME RECONSTRUCTION BLUEPRINT",
@@ -41,7 +43,7 @@ object FinalReportValidator {
         checks.add(ReportCheck("Supporting JSON parses", jsonValid, if (jsonValid) "Valid JSON object" else "JSON parse failed"))
         val requiredJsonKeys = listOf(
             "schema_version", "collected_at_utc", "app", "permissions",
-            "evidence_coverage", "full_text_report"
+            "evidence_coverage", "unity_structure", "research_completeness", "full_text_report"
         )
         val missingJsonKeys = requiredJsonKeys.filter { evidenceObject?.has(it) != true || evidenceObject?.isNull(it) != false }
         val appObject = evidenceObject?.optJSONObject("app")
@@ -57,6 +59,19 @@ object FinalReportValidator {
             else -> "Required evidence envelope and app identity are present"
         }
         checks.add(ReportCheck("Supporting JSON evidence schema", schemaValid, schemaDetail))
+        val unityObject = evidenceObject?.optJSONObject("unity_structure")
+        val unityValid = unityObject != null && unityObject.has("engine_fingerprint_status") &&
+            unityObject.has("indicator_paths") && unityObject.has("managed_assembly_paths")
+        checks.add(ReportCheck("Unity structure evidence object", unityValid,
+            if (unityValid) "Bounded Unity path fingerprint object is present" else "Unity structure evidence object is missing or malformed"))
+        val completenessObject = evidenceObject?.optJSONObject("research_completeness")
+        val completenessValid = completenessObject != null &&
+            completenessObject.optJSONObject("evidence_records") != null &&
+            completenessObject.optJSONObject("quality_review") != null &&
+            completenessObject.optJSONObject("analyzer_execution") != null &&
+            completenessObject.optJSONArray("research_areas") != null
+        checks.add(ReportCheck("Research completeness evidence object", completenessValid,
+            if (completenessValid) "Evidence counts, quality review, analyzer stages and research areas are present" else "Research completeness object is missing or malformed"))
         val noTemplateTokens = !report.contains("TODO_INSERT") && !report.contains("PLACEHOLDER_REQUIRED")
         checks.add(ReportCheck("No known template tokens", noTemplateTokens, if (noTemplateTokens) "No known unresolved template markers" else "Template marker remains"))
         val ready = checks.all { it.passed }
