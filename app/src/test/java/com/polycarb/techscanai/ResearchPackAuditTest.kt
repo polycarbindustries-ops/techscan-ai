@@ -32,6 +32,13 @@ class ResearchPackAuditTest {
         return output.toByteArray()
     }
 
+    private fun validDossier(): String = """
+        TECHSCAN AI — SINGLE-FILE CHATGPT RECONSTRUCTION DOSSIER
+        ${ChatGptDossierBuilder.JSON_START}
+        {"app":{"name":"Sample","package":"sample.app","version":"1"},"evidence_ledger":{},"research_completeness":{},"full_text_report":"Report"}
+        ${ChatGptDossierBuilder.JSON_END}
+    """.trimIndent()
+
     private fun validPack(deepPrompt: String = "Research prompt"): ByteArray =
         EvidenceBundleExporter.build(
             report = "Final report",
@@ -43,7 +50,8 @@ class ResearchPackAuditTest {
             sourceArchitectureReport = "Architecture map",
             researchAnalysisReport = "Research gap analysis",
             cleanRoomBrief = "Clean-room brief",
-            assetCollectionReport = "Asset rights report"
+            assetCollectionReport = "Asset rights report",
+            singleFileDossier = validDossier()
         )
 
     @Test fun acceptsCompleteChatGptUploadPackAndVerifiedManifest() {
@@ -94,7 +102,8 @@ class ResearchPackAuditTest {
             masterPrompt = "Master prompt",
             screenshot = ScreenshotEvidence("review.png", "image/png", screenshotBytes,
                 EvidenceBundleExporter.sha256(screenshotBytes), "2026-12-31T00:00:00Z"),
-            deepResearchPrompt = "Research prompt"
+            deepResearchPrompt = "Research prompt",
+            singleFileDossier = validDossier()
         )
         val entries = unzip(valid)
         val manifest = org.json.JSONObject(entries.getValue("manifest.json").toString(Charsets.UTF_8))
