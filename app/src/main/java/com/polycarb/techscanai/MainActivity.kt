@@ -87,6 +87,10 @@ class MainActivity : ComponentActivity() {
                 "csv" -> csvDocument.launch("TechScanAI-evidence.csv")
                 "prompt" -> createDocument.launch("TechScanAI-ChatGPT-Prompt.txt")
                 "research" -> createDocument.launch("TechScanAI-Deep-Research-Prompt.txt")
+                "architecture" -> createDocument.launch("TechScanAI-Source-Architecture-Map.txt")
+                "research_analysis" -> createDocument.launch("TechScanAI-Research-Gap-Analysis.txt")
+                "cleanroom" -> createDocument.launch("TechScanAI-Clean-Room-Brief.txt")
+                "cleanroom_ai" -> createDocument.launch("TechScanAI-Clean-Room-AI-Prompt.txt")
                 else -> createDocument.launch("TechScanAI-report.txt")
             }
         }, onExportZip = { bytes ->
@@ -119,6 +123,9 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var observations by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
     var sourceReport by remember { mutableStateOf("") }
+    var sourceArchitectureReport by remember { mutableStateOf("") }
+    var cleanRoomBrief by remember { mutableStateOf("") }
+    var researchAnalysisReport by remember { mutableStateOf("") }
     var sourceStatus by remember { mutableStateOf("Import source code you own or are authorized to inspect.") }
     var inspectionStatus by remember { mutableStateOf("Open the target app to inspect visible screens; return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
@@ -202,9 +209,13 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     sourceFiles.add(SourceInput(name, String(raw, Charsets.UTF_8)))
                 }
                 sourceReport = SourceCodeAnalyzer.buildReport(sourceFiles, skipped, name)
-                sourceStatus = "Source analysis complete: ${sourceFiles.size} files inspected."
+                sourceArchitectureReport = SourceArchitectureMap.buildReport(sourceFiles, name)
+                cleanRoomBrief = CleanRoomEvidenceBrief.buildReport(sourceFiles, skipped, name)
+                sourceStatus = "Source analysis complete: ${sourceFiles.size} files inspected. Architecture map and source-free clean-room brief are ready."
             } catch (e: Exception) {
                 sourceReport = ""
+                sourceArchitectureReport = ""
+                cleanRoomBrief = ""
                 sourceStatus = "Source analysis failed: ${e.message ?: "unknown error"}"
             }
         }
@@ -326,6 +337,54 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val assetLines = entries.distinct().take(1200).joinToString("\n").ifBlank { "No accessible asset entries found." }
         val engineLines = fingerprints.distinct().joinToString("\n").ifBlank { "No known engine/SDK filename indicators found. This does not prove absence." }
         val collectedAt = java.time.Instant.now().toString()
+        val ledgerEntries = mutableListOf<EvidenceLedgerEntry>()
+        fun addLedger(id: String, category: String, claim: String, label: String, source: String, locator: String, method: String, confidence: String, limitations: String = "") {
+            ledgerEntries.add(EvidenceLedgerEntry(id, category, claim, label, source, locator, method, collectedAt, confidence, limitations))
+        }
+        addLedger("APP-IDENTITY", "App identity", "App name=${app.label}; package=${app.packageName}; version=${app.version}", "VERIFIED", "Android PackageManager", "PackageInfo/applicationInfo", "Installed package metadata read", "HIGH")
+        app.permissions.distinct().forEachIndexed { index, permission ->
+            addLedger("PERM-${index + 1}", "Requested permissions", "Permission requested: $permission", "VERIFIED", "Android PackageManager", "requestedPermissions[$index]", "Installed package metadata read", "HIGH", "Requested permission does not prove runtime use or user grant.")
+        }
+        entries.distinct().take(300).forEachIndexed { index, item ->
+            addLedger("APK-ENTRY-${index + 1}", "APK assets and resources", "APK entry observed: $item", "VERIFIED", "Installed APK ZIP inventory", item, "Bounded ZIP entry listing", "HIGH", "Entry presence does not prove runtime use or reuse rights.")
+        }
+        packageMetadataAnalysis.components.take(150).forEachIndexed { index, item ->
+            addLedger("COMP-${index + 1}", "App identity", "Component metadata: $item", "VERIFIED", "PackageManager", item, "Package metadata inspection", "HIGH", "Component declaration does not prove runtime activation.")
+        }
+        binaryXmlAnalysis.files.take(100).forEachIndexed { index, file ->
+            addLedger("XML-${index + 1}", "Binary XML and resource table", "Decoded XML evidence status: ${file.status}", "VERIFIED", file.apkRole, file.path, "Bounded binary XML parser", "HIGH", "Decoded subset only; unsupported XML semantics may remain unknown.")
+        }
+        resourceTableAnalysis.files.take(100).forEachIndexed { index, file ->
+            addLedger("RES-${index + 1}", "Binary XML and resource table", "Resource table status=${file.status}; entries=${file.resourceEntryCount}", "VERIFIED", file.apkRole, "resources.arsc", "Bounded resource table parser", "HIGH", "Not a complete runtime resource resolver.")
+        }
+        binaryInventory.artifacts.take(150).forEachIndexed { index, item ->
+            addLedger("BIN-${index + 1}", "DEX and native code clues", "Binary artifact observed: ${item.kind} ${item.entryPath}", "VERIFIED", item.apkRole, item.entryPath, "Bounded APK binary inventory", "HIGH", "Inventory does not recover original source code.")
+        }
+        if (sourceReport.isNotBlank()) {
+            addLedger("SRC-IMPORT", "Authorized source project", "User-selected source project was imported and statically inspected.", "VERIFIED", "User-selected file", "Source analysis report", "Offline bounded source analysis", "HIGH", "Imported source is not cryptographically linked to the installed APK.")
+            addLedger("DEP-STATIC", "Dependencies and licences", "Static dependency manifest inventory is included; dependency licence rights were not audited.", "PROBABLE", "User-selected source project", "Dependency manifest inventory", "Bounded text-pattern extraction", "MEDIUM", "No dependency resolution, licence review or vulnerability database check.")
+            addLedger("ARCH-SOURCE", "Architecture and module relationships", "Path-based architecture map and source cross-reference clues are available.", "PROBABLE", "User-selected source project", "Source architecture report", "Path and declaration heuristic", "MEDIUM", "Not a compiler graph or runtime architecture proof.")
+            addLedger("SEC-SOURCE", "Security and privacy", "Static sensitive-data review and heuristic source findings are included.", "PROBABLE", "User-selected source project", "Source analysis report", "Bounded static pattern review", "LOW", "Indicators are not confirmed vulnerabilities; false negatives are possible.")
+        } else {
+            addLedger("SRC-UNKNOWN", "Authorized source project", "No authorized source project was supplied.", "UNKNOWN", "TechScan collection state", "Source import", "Not collected", "NOT_RATED")
+            addLedger("DEP-UNKNOWN", "Dependencies and licences", "Dependency manifests and licence rights were not supplied.", "UNKNOWN", "TechScan collection state", "Dependency manifests", "Not collected", "NOT_RATED")
+            addLedger("ARCH-UNKNOWN", "Architecture and module relationships", "Source architecture cannot be mapped without source files.", "UNKNOWN", "TechScan collection state", "Source project", "Not collected", "NOT_RATED")
+        }
+        if (observations.isNotBlank()) addLedger("OBS-USER", "Screens and user workflows", "User supplied manual observations are available.", "PROBABLE", "User statement", "Manual observations field", "Manual user observation; not independently corroborated", "LOW")
+        else addLedger("OBS-UNKNOWN", "Screens and user workflows", "No manual screen/workflow observations were supplied.", "UNKNOWN", "TechScan collection state", "Manual observations field", "Not collected", "NOT_RATED")
+        addLedger("RUNTIME-UNKNOWN", "Runtime behaviour", "Runtime execution paths and live behaviour were not instrumented.", "UNKNOWN", "TechScan scope", "Runtime observation", "Not collected", "NOT_RATED")
+        addLedger("SERVER-UNKNOWN", "Network and server-side behaviour", "Private server implementation and hidden endpoints were not inspected.", "UNKNOWN", "TechScan scope", "Server-side behaviour", "Not collected", "NOT_RATED")
+        addLedger("COMPAT-UNKNOWN", "Compatibility and performance", "Cross-device compatibility and performance benchmarks were not measured.", "UNKNOWN", "TechScan scope", "Runtime performance", "Not collected", "NOT_RATED")
+        if (assetCollection != null) {
+            assetCollection!!.assets.take(150).forEachIndexed { index, asset ->
+                addLedger("ASSET-${index + 1}", "APK assets and resources", "Collected ${asset.format} asset with SHA-256 ${asset.sha256}", "VERIFIED", asset.apkRole, asset.originalPath, "Bounded local APK asset extraction", "HIGH", "File collection does not establish reuse rights.")
+                addLedger("RIGHTS-${index + 1}", "Asset reuse rights", "Asset rights status: ${asset.licenseStatus}", if (asset.licenseStatus == "VERIFIED_PUBLIC_DOMAIN_OR_CC0") "VERIFIED" else "UNKNOWN", "Independent rights allowlist", asset.originalPath, "Fail-closed rights classification", if (asset.licenseStatus == "VERIFIED_PUBLIC_DOMAIN_OR_CC0") "HIGH" else "NOT_RATED", "APK inclusion alone does not establish rights.")
+            }
+        } else addLedger("RIGHTS-UNKNOWN", "Asset reuse rights", "No independent rights verification was performed for collected assets.", "UNKNOWN", "TechScan scope", "Asset licence review", "Not collected", "NOT_RATED")
+        if (screenshotEvidence != null) addLedger("SHOT-USER", "Manual observations and screenshot evidence", "User-selected screenshot file and SHA-256 metadata are attached.", "VERIFIED", "User-selected image", screenshotEvidence!!.fileName, "File metadata and SHA-256 recorded; image content not interpreted", "HIGH", "Review screenshot for private content before sharing.")
+        val ledger = EvidenceLedgerBuilder.build(ledgerEntries)
+        val researchGapReport = ResearchGapAnalyzer.buildReport(ledger.entries)
+        researchAnalysisReport = researchGapReport
         report = """
 # TECHSCAN AI — FINAL CHATGPT REPORT
 
@@ -465,7 +524,12 @@ ${screenshotEvidence?.let { "File: ${it.fileName}\nMIME: ${it.mimeType}\nBytes: 
 [UNKNOWN / NOT COLLECTED]
 Runtime behavior, private app data, server-side logic, source files not supplied by the user, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
 """.trimIndent()
-        val evidence = JSONObject().put("schema_version", "1.4")
+        report += "\n\n" + ledger.markdown
+        report += "\n\n" + (sourceArchitectureReport.ifBlank { "SOURCE ARCHITECTURE MAP: UNKNOWN — no authorized source project was imported." })
+        report += "\n\n" + researchGapReport
+        if (cleanRoomBrief.isNotBlank()) report += "\n\n" + cleanRoomBrief
+        if (assetCollection != null) report += "\n\n" + assetCollection!!.report
+        val evidence = JSONObject().put("schema_version", "1.5")
             .put("collected_at_utc", collectedAt)
             .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
@@ -541,6 +605,11 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("containers_inspected", readableAssetAnalysis.containersInspected)
                 .put("total_bytes", readableAssetAnalysis.totalBytes)
                 .put("report", readableAssetAnalysis.report))
+            .put("evidence_ledger", JSONObject(ledger.json))
+            .put("source_architecture_map", sourceArchitectureReport)
+            .put("research_gap_analysis", researchGapReport)
+            .put("clean_room_brief", cleanRoomBrief)
+            .put("smart_asset_collection_report", assetCollection?.report ?: JSONObject.NULL)
             .put("authorized_source_analysis", sourceReport)
             .put("manual_observations", observations).put("user_notes", notes)
             .put("screenshot_evidence", screenshotEvidence?.let { shot -> JSONObject()
@@ -591,6 +660,15 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         if (sourceReport.isNotBlank()) {
             OutlinedButton(onClick = { onExport("txt", sourceReport) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Export source analysis report (.txt)")
+            }
+            OutlinedButton(onClick = { onExport("architecture", sourceArchitectureReport) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Export SOURCE ARCHITECTURE MAP (.txt)")
+            }
+            OutlinedButton(onClick = { onExport("cleanroom", cleanRoomBrief) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Export CLEAN-ROOM BRIEF — source-free (.txt)")
+            }
+            OutlinedButton(onClick = { onExport("cleanroom_ai", CleanRoomEvidenceBrief.buildAiHandoffPrompt(cleanRoomBrief, observations)) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Export CLEAN-ROOM AI SPECIFICATION PROMPT (.txt)")
             }
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
@@ -668,6 +746,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
                 OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
                 Button(onClick = { onExport("research", deepResearchPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export DEEP RESEARCH PROMPT (.txt)") }
+                OutlinedButton(onClick = { onExport("research_analysis", researchAnalysisReport) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Export RESEARCH GAP ANALYSIS (.txt)")
+                }
                 Text("Research mode: attach this prompt with the FINAL report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
                     val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence)
