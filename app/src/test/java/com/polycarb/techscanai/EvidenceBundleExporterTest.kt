@@ -129,4 +129,26 @@ class EvidenceBundleExporterTest {
         assertManifestHashes(entries)
     }
 
+    @Test
+    fun includesOptionalChatGptResearchReportsAndHashesThem() {
+        val entries = unzip(EvidenceBundleExporter.build(
+            report = "FINAL",
+            evidenceJson = "{}",
+            evidenceCsv = "field,value",
+            masterPrompt = "MASTER",
+            screenshot = null,
+            deepResearchPrompt = "DEEP RESEARCH PROMPT",
+            sourceArchitectureReport = "ARCHITECTURE MAP",
+            researchAnalysisReport = "GAP AND CONTRADICTION REVIEW",
+            cleanRoomBrief = "SOURCE-FREE BRIEF",
+            assetCollectionReport = "ASSET RIGHTS SUMMARY"
+        ))
+        assertEquals("DEEP RESEARCH PROMPT", String(entries.getValue("deep_research_prompt.txt"), Charsets.UTF_8))
+        assertEquals("ARCHITECTURE MAP", String(entries.getValue("source_architecture_map.txt"), Charsets.UTF_8))
+        assertEquals("GAP AND CONTRADICTION REVIEW", String(entries.getValue("research_gap_and_contradiction_review.txt"), Charsets.UTF_8))
+        assertEquals("SOURCE-FREE BRIEF", String(entries.getValue("clean_room_source_free_brief.txt"), Charsets.UTF_8))
+        assertEquals("ASSET RIGHTS SUMMARY", String(entries.getValue("smart_asset_collection_report.txt"), Charsets.UTF_8))
+        assertManifestHashes(entries)
+    }
+
 }
