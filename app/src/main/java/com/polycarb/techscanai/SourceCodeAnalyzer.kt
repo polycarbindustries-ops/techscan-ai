@@ -151,6 +151,10 @@ object SourceCodeAnalyzer {
         out.appendLine(StaticBoundaryReviewAnalyzer.buildReport(analyzed))
         out.appendLine()
         out.appendLine(SourceEvidenceLedger.buildReport(analyzed, skipped, inputName))
+        out.appendLine()
+        out.appendLine(ProjectArchitectureAnalyzer.buildReport(analyzed))
+        out.appendLine()
+        out.appendLine(ResearchGapAnalyzer.buildReport(analyzed, skipped))
 
         return out.toString()
     }
