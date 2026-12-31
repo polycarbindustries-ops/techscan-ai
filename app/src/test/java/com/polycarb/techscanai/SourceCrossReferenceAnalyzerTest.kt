@@ -19,6 +19,7 @@ class SourceCrossReferenceAnalyzerTest {
         assertTrue(report.contains("kotlin.collections.List — src/Main.kt:1"))
         assertTrue(report.contains("PROBABLE"))
         assertTrue(report.contains("Not a compiler symbol table"))
+        assertTrue(report.contains("Import-like references: 2"))
     }
 
     @Test
