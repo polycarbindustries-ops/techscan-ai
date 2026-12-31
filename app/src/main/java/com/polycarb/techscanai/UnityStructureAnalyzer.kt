@@ -20,14 +20,13 @@ object UnityStructureAnalyzer {
     const val MAX_ENTRIES_PER_CONTAINER = 10_000
     const val MAX_RECORDED_PATHS = 300
     private val unityPatterns = listOf(
-        Regex("(?i)^assets/bin/data/"),
-        Regex("(?i)^assets/bin/data/managed/"),
-        Regex("(?i)^assets/bin/data/resources\\.assets$"),
-        Regex("(?i)^assets/bin/data/globalgamemanagers$"),
-        Regex("(?i)^lib/.*/libunity\\.so$"),
-        Regex("(?i)^libunity\\.so$"),
-        Regex("(?i)unityplayeractivity"),
-        Regex("(?i)global-metadata\\.dat$")
+        Regex("(?i)^assets/bin/data/(globalgamemanagers|resources\\.assets|sharedassets[0-9]+\\.assets|level[0-9]+|boot\\.config)$"),
+        Regex("(?i)^assets/bin/data/managed/.*\\.dll$"),
+        Regex("(?i)^assets/bin/data/(il2cpp_data/metadata|managed/metadata)/global-metadata\\.dat$"),
+        Regex("(?i)^assets/bin/data/.*\\.(bundle|unity3d)$"),
+        Regex("(?i)^lib/[^/]+/libunity\\.so$"),
+        Regex("(?i)^lib/[^/]+/libil2cpp\\.so$"),
+        Regex("(?i)unityplayeractivity")
     )
     private val managedPattern = Regex("(?i)^assets/bin/data/managed/.*\\.dll$")
 
