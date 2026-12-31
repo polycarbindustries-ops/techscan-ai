@@ -185,6 +185,21 @@ A package may be marked READY_FOR_CHATGPT only when:
 8. Optional public online research with citations.
 9. Fixture-based tests, CI checks and device acceptance.
 
+
+## 12. Single-file handoff fallback
+
+The ZIP must also contain `CHATGPT_FULL_CONTEXT.md`, a consolidated, ordered, plain-Markdown report that includes the target identity, executive summary, architecture map, high-value evidence, findings, coverage by domain, limitations and prioritized unknowns. Each statement must retain its evidence IDs. It must not silently truncate content.
+
+If the consolidated report exceeds a practical size limit, create numbered parts (`CHATGPT_FULL_CONTEXT_01.md`, etc.) and include a table of contents and exact reading order in START_HERE.md. Keep machine-readable JSON and CSV files alongside it.
+
+The user-facing workflow should be:
+1. Export the ZIP.
+2. Open a new ChatGPT conversation and attach the ZIP where supported.
+3. Paste or attach MASTER_PROMPT.md and CHATGPT_FULL_CONTEXT.md (or the numbered parts) if ZIP inspection is unavailable or incomplete.
+4. Ask ChatGPT to confirm which files it read and list any unreadable or missing files before analysis.
+
+A valid ZIP is not proof that ChatGPT has ingested every file. The handoff must require an explicit ingestion check before ChatGPT claims comprehensive understanding.
+
 ## 11. Success definition
 
 The package succeeds when a fresh ChatGPT session can identify the target, explain the evidence-backed architecture, distinguish facts from hypotheses, enumerate unknowns, and produce a defensible original implementation plan without needing the previous conversation. This is the operational definition of a high-quality handoff; it is not a promise of perfect reverse engineering.
