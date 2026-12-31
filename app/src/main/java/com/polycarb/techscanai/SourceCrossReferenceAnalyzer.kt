@@ -20,11 +20,11 @@ object SourceCrossReferenceAnalyzer {
                 scannedLines++
                 val line = raw.take(500)
                 val lineNumber = index + 1
-                val declaration = Regex("""\\b(class|interface|object|fun|function|def|fn|struct|enum|type)\\s+([A-Za-z_][A-Za-z0-9_]*)""").find(line)
+                val declaration = Regex("""\b(class|interface|object|fun|function|def|fn|struct|enum|type)\s+([A-Za-z_][A-Za-z0-9_]*)""").find(line)
                 if (declaration != null && declarations.size < MAX_ENTRIES) {
                     declarations.add("${declaration.groupValues[1]} ${declaration.groupValues[2]} — ${file.path}:$lineNumber")
                 }
-                val imported = Regex("""^\\s*(?:import|from|using)\\s+([^;]+)""").find(line)
+                val imported = Regex("""^\s*(?:import|from|using)\s+([^;]+)""").find(line)
                 if (imported != null && imports.size < MAX_ENTRIES) {
                     imports.add("${imported.groupValues[1].trim()} — ${file.path}:$lineNumber")
                 }
