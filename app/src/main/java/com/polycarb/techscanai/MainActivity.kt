@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
                 "json" -> jsonDocument.launch("TechScanAI-evidence.json")
                 "csv" -> csvDocument.launch("TechScanAI-evidence.csv")
                 "prompt" -> createDocument.launch("TechScanAI-ChatGPT-Prompt.txt")
+                "cleanroom" -> createDocument.launch("TechScanAI-Clean-Room-Brief.txt")
                 else -> createDocument.launch("TechScanAI-report.txt")
             }
         }, onExportZip = { bytes ->
@@ -101,6 +102,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var observations by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
     var sourceReport by remember { mutableStateOf("") }
+    var cleanRoomBrief by remember { mutableStateOf("") }
     var sourceStatus by remember { mutableStateOf("Import source code you own or are authorized to inspect.") }
     var inspectionStatus by remember { mutableStateOf("Open the target app to inspect visible screens; return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
@@ -184,9 +186,11 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     sourceFiles.add(SourceInput(name, String(raw, Charsets.UTF_8)))
                 }
                 sourceReport = SourceCodeAnalyzer.buildReport(sourceFiles, skipped, name)
-                sourceStatus = "Source analysis complete: ${sourceFiles.size} files inspected."
+                cleanRoomBrief = CleanRoomEvidenceBrief.buildReport(sourceFiles, skipped, name)
+                sourceStatus = "Source analysis complete: ${sourceFiles.size} files inspected. A separate source-free clean-room brief is ready."
             } catch (e: Exception) {
                 sourceReport = ""
+                cleanRoomBrief = ""
                 sourceStatus = "Source analysis failed: ${e.message ?: "unknown error"}"
             }
         }
@@ -573,6 +577,12 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             OutlinedButton(onClick = { onExport("txt", sourceReport) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Export source analysis report (.txt)")
             }
+        }
+        if (cleanRoomBrief.isNotBlank()) {
+            Button(onClick = { onExport("cleanroom", cleanRoomBrief) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Export CLEAN-ROOM BRIEF — source-free (.txt)")
+            }
+            Text("This separate handoff excludes source code and is not a legal clean-room certification.", style = MaterialTheme.typography.bodySmall)
         }
         Text(status, style = MaterialTheme.typography.bodySmall)
         if (selected == null) {
