@@ -395,6 +395,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             addLedger("DEP-UNKNOWN", "Dependencies and licences", "Dependency manifests and licence rights were not supplied.", "UNKNOWN", "TechScan collection state", "Dependency manifests", "Not collected", "NOT_RATED")
             addLedger("ARCH-UNKNOWN", "Architecture and module relationships", "Source architecture cannot be mapped without source files.", "UNKNOWN", "TechScan collection state", "Source project", "Not collected", "NOT_RATED")
         }
+        addLedger("GAMEPLAY-UNKNOWN", "Gameplay rules and core loop", "Exact game rules, turn/state transitions, scoring and win conditions were not independently verified by this static scan.", "UNKNOWN", "TechScan scope", "Runtime gameplay rules", "Not collected", "NOT_RATED", "User notes may provide clues but do not independently establish the complete rule system.")
         if (observations.isNotBlank()) addLedger("OBS-USER", "Screens and user workflows", "User supplied manual observations are available.", "PROBABLE", "User statement", "Manual observations field", "Manual user observation; not independently corroborated", "LOW")
         else addLedger("OBS-UNKNOWN", "Screens and user workflows", "No manual screen/workflow observations were supplied.", "UNKNOWN", "TechScan collection state", "Manual observations field", "Not collected", "NOT_RATED")
         addLedger("RUNTIME-UNKNOWN", "Runtime behaviour", "Runtime execution paths and live behaviour were not instrumented.", "UNKNOWN", "TechScan scope", "Runtime observation", "Not collected", "NOT_RATED")
@@ -869,6 +870,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            Text("For useful runtime evidence, record: screen name | action taken | expected result | observed result | screenshot reference. These are user observations, not automatic tests.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
                 Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export final ChatGPT report (.txt)") }
