@@ -160,8 +160,8 @@ object SourceCodeAnalyzer {
                 }
                 inPrivateKey -> "[REDACTED PRIVATE KEY CONTENT]"
                 else -> {
-                    var safe = quotedSecret.replace(line) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
-                    safe = unquotedSecret.replace(safe) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+                    var safe = quotedSecret.replace(line) { it.groupValues[1] + " " + it.groupValues[2] + " [REDACTED]" }
+                    safe = unquotedSecret.replace(safe) { it.groupValues[1] + " " + it.groupValues[2] + " [REDACTED]" }
                     bearer.replace(safe) { it.groupValues[1] + "[REDACTED]" }
                 }
             }
