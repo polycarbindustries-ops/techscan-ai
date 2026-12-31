@@ -30,6 +30,8 @@ jobs:
         run: |
           curl --fail --location --silent --show-error https://services.gradle.org/distributions/gradle-8.9-bin.zip --output /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp
+      - name: Run unit tests
+        run: /tmp/gradle-8.9/bin/gradle --no-daemon testDebugUnitTest
       - name: Build debug APK
         run: /tmp/gradle-8.9/bin/gradle --no-daemon assembleDebug
       - name: Upload debug APK

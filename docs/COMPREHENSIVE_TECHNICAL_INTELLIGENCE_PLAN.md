@@ -110,3 +110,8 @@ The Android analyzer reads `resources.arsc` from base and split APKs without exe
 - manifest.json records each included file's byte size and SHA-256, screenshot provenance, timestamp, MIME type and limitations. The manifest is excluded from its own hash list.
 - ZIP generation is on-device using Java ZIP APIs; no upload or paid service is involved.
 - The bundle does not interpret screenshot contents. Users must review screenshots for private information before sharing.
+
+
+## Evidence ZIP integrity tests
+- JVM unit tests verify required archive entries, exact payload bytes, screenshot opt-in behavior, screenshot filename normalization, and every manifest-listed file's byte count and SHA-256.
+- The Android CI workflow runs `testDebugUnitTest` before `assembleDebug`; a green APK build alone is no longer the only automated gate for these bundle invariants.

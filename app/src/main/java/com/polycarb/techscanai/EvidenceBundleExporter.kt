@@ -39,8 +39,9 @@ object EvidenceBundleExporter {
                 "image/webp" -> "webp"
                 else -> "png"
             }
-            val safeName = it.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
-            "screenshots/" + safeName.substringBeforeLast('.', safeName) + "." + extension
+            val rawName = it.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+            val safeName = rawName.substringBeforeLast('.', rawName).replace(Regex("\\.{2,}"), "_").trim('.').ifBlank { "screenshot" }
+            "screenshots/" + safeName + "." + extension
         }
         if (screenshot != null && screenshotPath != null) files[screenshotPath] = screenshot.bytes
 
