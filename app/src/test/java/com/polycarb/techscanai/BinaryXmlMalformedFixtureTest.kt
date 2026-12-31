@@ -17,7 +17,7 @@ class BinaryXmlMalformedFixtureTest {
             putShort(2, 8)
             putInt(4, 4096)
         }.array()
-        val apk = zipOf("AndroidManifest.xml" to bytes)
+        val apk = zipOf("AndroidManifest.xml", bytes)
         try {
             val result = AndroidBinaryXmlAnalyzer.analyze(apk.absolutePath)
             assertEquals(1, result.files.size)
@@ -44,7 +44,7 @@ class BinaryXmlMalformedFixtureTest {
             putInt(32, 0)        // styles start
             putInt(36, 0x7fff)   // invalid string offset
         }.array()
-        val apk = zipOf("AndroidManifest.xml" to bytes)
+        val apk = zipOf("AndroidManifest.xml", bytes)
         try {
             val result = AndroidBinaryXmlAnalyzer.analyze(apk.absolutePath)
             assertEquals(1, result.files.size)
