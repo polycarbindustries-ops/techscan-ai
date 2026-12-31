@@ -10,6 +10,8 @@ class ChatGptDossierBuilderTest {
         .put("collected_at_utc", "2026-12-31T00:00:00Z")
         .put("app", JSONObject().put("name", "Sample Game").put("package", "example.game").put("version", "1"))
         .put("evidence_ledger", JSONObject().put("entries", org.json.JSONArray()))
+        .put("evidence_coverage", JSONObject().put("score", 0))
+        .put("unity_structure", JSONObject().put("indicator_paths", org.json.JSONArray()))
         .put("research_completeness", JSONObject().put("evidence_records", JSONObject()))
         .put("full_text_report", "Readable report")
         .toString(2)
@@ -24,8 +26,17 @@ class ChatGptDossierBuilderTest {
         val jsonText = result.content.substringAfter(ChatGptDossierBuilder.JSON_START).substringBefore(ChatGptDossierBuilder.JSON_END).trim()
         assertEquals("Sample Game", JSONObject(jsonText).getJSONObject("app").getString("name"))
         assertEquals(result.byteCount, result.content.toByteArray(Charsets.UTF_8).size)
+        assertTrue(result.content.contains("Report UTF-8 bytes:"))
+        assertTrue(result.content.contains("Evidence JSON UTF-8 bytes:"))
         assertEquals(64, result.evidenceJsonSha256.length)
         assertEquals(64, result.reportSha256.length)
+    }
+
+    @Test fun refusesMissingUnityStructureInsteadOfClaimingCompleteEngineEvidence() {
+        val root = JSONObject(evidence()).remove("unity_structure")
+        val result = ChatGptDossierBuilder.build("Readable report", root.toString())
+        assertFalse(result.ready)
+        assertTrue(result.status.contains("unity_structure"))
     }
 
     @Test fun refusesMalformedEvidenceJson() {

@@ -16,7 +16,7 @@ object ResearchPackAudit {
     const val MAX_ARCHIVE_ENTRIES = 50
     const val MAX_ENTRY_BYTES = 32 * 1024 * 1024
     const val MAX_TOTAL_UNCOMPRESSED_BYTES = 96L * 1024 * 1024
-    private val requiredFiles = setOf("FINAL_CHATGPT_REPORT.txt", "evidence.json", "evidence.csv", "chatgpt_master_prompt.txt", "deep_research_prompt.txt")
+    private val requiredFiles = setOf("FINAL_CHATGPT_REPORT.txt", "evidence.json", "evidence.csv", "chatgpt_master_prompt.txt", "deep_research_prompt.txt", "CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt")
 
     fun validate(archive: ByteArray): ResearchPackAuditResult {
         val issues = mutableListOf<String>()
@@ -94,6 +94,26 @@ object ResearchPackAudit {
             files[path]?.let { bytes -> try { decodeUtf8(bytes) } catch (_: Exception) { issues.add("Required TXT file is not valid UTF-8: " + path) } }
         }
         files["evidence.json"]?.let { bytes -> try { JSONObject(decodeUtf8(bytes)) } catch (_: Exception) { issues.add("evidence.json is not valid UTF-8 JSON.") } }
+        files["CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt"]?.let { bytes ->
+            try {
+                val dossier = decodeUtf8(bytes)
+                val jsonStart = dossier.indexOf(ChatGptDossierBuilder.JSON_START)
+                val jsonEnd = dossier.indexOf(ChatGptDossierBuilder.JSON_END)
+                if (jsonStart < 0 || jsonEnd <= jsonStart) issues.add("Single-file dossier JSON appendix markers are missing or out of order.")
+                else {
+                    val jsonText = dossier.substring(jsonStart + ChatGptDossierBuilder.JSON_START.length, jsonEnd).trim()
+                    val root = JSONObject(jsonText)
+                    val app = root.optJSONObject("app")
+                    if (app == null || listOf("name", "package", "version").any { app.optString(it).isBlank() }) {
+                        issues.add("Single-file dossier JSON appendix lacks complete app identity.")
+                    }
+                    if (root.optJSONObject("evidence_ledger") == null || root.optJSONObject("research_completeness") == null ||
+                        root.optString("full_text_report").isBlank()) {
+                        issues.add("Single-file dossier JSON appendix is missing core evidence sections.")
+                    }
+                }
+            } catch (_: Exception) { issues.add("Single-file reconstruction dossier is not valid UTF-8 or contains invalid JSON appendix.") }
+        }
         if (manifest.optString("schema_version") != "1.0") issues.add("Manifest schema_version is missing or unsupported.")
         val screenshot = manifest.optJSONObject("screenshot")
         if (screenshot?.optBoolean("included", false) == true) {

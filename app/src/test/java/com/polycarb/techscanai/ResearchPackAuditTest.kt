@@ -32,6 +32,13 @@ class ResearchPackAuditTest {
         return output.toByteArray()
     }
 
+    private fun validDossier(): String = """
+        TECHSCAN AI — SINGLE-FILE CHATGPT RECONSTRUCTION DOSSIER
+        ${ChatGptDossierBuilder.JSON_START}
+        {"app":{"name":"Sample","package":"sample.app","version":"1"},"evidence_ledger":{},"research_completeness":{},"full_text_report":"Report"}
+        ${ChatGptDossierBuilder.JSON_END}
+    """.trimIndent()
+
     private fun validPack(deepPrompt: String = "Research prompt"): ByteArray =
         EvidenceBundleExporter.build(
             report = "Final report",
@@ -43,7 +50,8 @@ class ResearchPackAuditTest {
             sourceArchitectureReport = "Architecture map",
             researchAnalysisReport = "Research gap analysis",
             cleanRoomBrief = "Clean-room brief",
-            assetCollectionReport = "Asset rights report"
+            assetCollectionReport = "Asset rights report",
+            singleFileDossier = validDossier()
         )
 
     @Test fun acceptsCompleteChatGptUploadPackAndVerifiedManifest() {
@@ -51,6 +59,23 @@ class ResearchPackAuditTest {
         assertTrue(audit.report, audit.ready)
         assertTrue(audit.verifiedFiles >= 9)
         assertTrue(audit.report.contains("Upload structure ready: YES"))
+    }
+
+    @Test fun rejectsMissingSingleFileDossier() {
+        val entries = unzip(validPack())
+        entries.remove("CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt")
+        val audit = ResearchPackAudit.validate(rezip(entries))
+        assertFalse(audit.ready)
+        assertTrue(audit.issues.any { it.contains("CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt") })
+    }
+
+    @Test fun rejectsMalformedJsonAppendixInSingleFileDossier() {
+        val entries = unzip(validPack())
+        entries["CHATGPT_SINGLE_FILE_RECONSTRUCTION_DOSSIER.txt"] =
+            ("HEADER\n" + ChatGptDossierBuilder.JSON_START + "\n{broken\n" + ChatGptDossierBuilder.JSON_END).toByteArray(Charsets.UTF_8)
+        val audit = ResearchPackAudit.validate(rezip(entries))
+        assertFalse(audit.ready)
+        assertTrue(audit.issues.any { it.contains("invalid JSON appendix") })
     }
 
     @Test fun detectsPayloadTamperingAfterManifestWasCreated() {
@@ -94,7 +119,8 @@ class ResearchPackAuditTest {
             masterPrompt = "Master prompt",
             screenshot = ScreenshotEvidence("review.png", "image/png", screenshotBytes,
                 EvidenceBundleExporter.sha256(screenshotBytes), "2026-12-31T00:00:00Z"),
-            deepResearchPrompt = "Research prompt"
+            deepResearchPrompt = "Research prompt",
+            singleFileDossier = validDossier()
         )
         val entries = unzip(valid)
         val manifest = org.json.JSONObject(entries.getValue("manifest.json").toString(Charsets.UTF_8))
