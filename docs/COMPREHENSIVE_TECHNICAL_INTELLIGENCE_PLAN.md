@@ -102,3 +102,11 @@ A successful report is traceable, honest, useful to another analyst without the 
 
 ## Implemented resources.arsc decoder (bounded, partial)
 The Android analyzer reads `resources.arsc` from base and split APKs without executing app code. It records table size/hash, package names, global string-pool samples, resource type/key labels, resource IDs, and supported literal typed values. It supports bounded table/package/string-pool/type-chunk parsing, including dense, sparse and 16-bit entry-offset arrays. It is not a complete Android resource resolver: references are preserved as IDs; style/theme inheritance, overlays, runtime configuration selection, dynamic feature delivery and unsupported complex resource semantics remain unknown. Output is labelled as partial static evidence and must not be represented as a complete UI reconstruction.
+
+
+## Evidence ZIP bundle (implemented in app)
+- Export a local ZIP containing FINAL_CHATGPT_REPORT.txt, evidence.json, evidence.csv, chatgpt_master_prompt.txt and manifest.json.
+- A screenshot is included only after the user explicitly imports a reviewed PNG, JPEG or WebP image; import is bounded to 12 MB.
+- manifest.json records each included file's byte size and SHA-256, screenshot provenance, timestamp, MIME type and limitations. The manifest is excluded from its own hash list.
+- ZIP generation is on-device using Java ZIP APIs; no upload or paid service is involved.
+- The bundle does not interpret screenshot contents. Users must review screenshots for private information before sharing.

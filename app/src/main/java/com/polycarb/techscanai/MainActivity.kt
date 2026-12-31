@@ -57,6 +57,12 @@ data class InstalledApp(val label: String, val packageName: String, val version:
 
 class MainActivity : ComponentActivity() {
     private var exportText by mutableStateOf("")
+    private var exportZipBytes by mutableStateOf<ByteArray?>(null)
+    private val zipDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val bytes = exportZipBytes
+        if (uri != null && bytes != null) contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+        exportZipBytes = null
+    }
     private val jsonDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) } }
     private val csvDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) } }
     private val createDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
@@ -73,12 +79,15 @@ class MainActivity : ComponentActivity() {
                 "prompt" -> createDocument.launch("TechScanAI-ChatGPT-Prompt.txt")
                 else -> createDocument.launch("TechScanAI-report.txt")
             }
+        }, onExportZip = { bytes ->
+            exportZipBytes = bytes
+            zipDocument.launch("TechScanAI-evidence-bundle.zip")
         }) } }
     }
 }
 
 @Composable
-fun TechScanScreen(onExport: (String, String) -> Unit) {
+fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) -> Unit) {
     val context = LocalContext.current
     val pm = context.packageManager
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
@@ -95,6 +104,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
     var sourceStatus by remember { mutableStateOf("Import source code you own or are authorized to inspect.") }
     var inspectionStatus by remember { mutableStateOf("Open the target app to inspect visible screens; return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
+    var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
+    var screenshotStatus by remember { mutableStateOf("No screenshot evidence attached. Import only a screenshot you reviewed and intend to share.") }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
 
@@ -177,6 +188,36 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
             } catch (e: Exception) {
                 sourceReport = ""
                 sourceStatus = "Source analysis failed: ${e.message ?: "unknown error"}"
+            }
+        }
+    }
+
+    val screenshotPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            screenshotStatus = "Screenshot import cancelled."
+        } else {
+            try {
+                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                if (mime !in setOf("image/png", "image/jpeg", "image/webp")) throw IllegalArgumentException("Choose a PNG, JPEG or WebP screenshot.")
+                val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open selected image.")
+                val output = ByteArrayOutputStream()
+                input.use { stream ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > 12 * 1024 * 1024) throw IllegalArgumentException("Screenshot exceeds the 12 MB limit.")
+                        output.write(buffer, 0, count)
+                    }
+                }
+                val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "screen-capture"
+                val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "screen-capture" }
+                val bytes = output.toByteArray()
+                screenshotEvidence = ScreenshotEvidence(safeName, mime, bytes, EvidenceBundleExporter.sha256(bytes), java.time.Instant.now().toString())
+                screenshotStatus = "Screenshot attached: $safeName (${bytes.size} bytes). Review it before exporting."
+            } catch (e: Exception) {
+                screenshotEvidence = null
+                screenshotStatus = "Screenshot import failed: ${e.message ?: e.javaClass.simpleName}"
             }
         }
     }
@@ -327,7 +368,7 @@ ${if (sourceReport.isNotBlank()) "AUTHORIZED SOURCE APPENDIX INCLUDED in the sou
 - Original source files recovered from installed APK: NOT RECOVERED.
 - DEX: archive inventory, hashes, string constants, class/method descriptors and bounded Smali-like opcode/reference/literal listings; not original Java/Kotlin source and not a complete call graph.
 - Native libraries: archive inventory, hashes and bounded printable strings only; no native disassembly or decompilation.
-- Android resources: readable text XML and bounded compiled binary XML (manifest, layout, menu, navigation and res XML) are decoded where supported; resources.arsc, complete resource resolution, styles/theme inheritance and runtime UI are not decoded.
+- Android resources: readable text XML, bounded compiled binary XML and a bounded resources.arsc parser extract supported package/type/key/string/simple-value evidence. Resource references, complete resource resolution, styles/theme inheritance, overlays and runtime configuration selection remain incomplete or UNKNOWN.
 - If the user supplies authorized original source, the accepted supported files are included in the source appendix. This is the only current route for full readable source text.
 - No imported code is executed; no private app data is accessed; no authentication/DRM bypass or private endpoint probing is performed.
 
@@ -399,6 +440,9 @@ $observations
 
 [USER NOTES]
 $notes
+
+[USER-SELECTED SCREENSHOT EVIDENCE]
+${screenshotEvidence?.let { "File: ${it.fileName}\nMIME: ${it.mimeType}\nBytes: ${it.bytes.size}\nSHA-256: ${it.sha256}\nAdded UTC: ${it.addedAtUtc}\nOrigin: user-selected image; visual contents not interpreted by TechScan AI." } ?: "NOT ATTACHED. Import a reviewed screenshot to include it in this bundle."}
 
 [UNKNOWN / NOT COLLECTED]
 Runtime behavior, private app data, server-side logic, source files not supplied by the user, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
@@ -481,6 +525,11 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("report", readableAssetAnalysis.report))
             .put("authorized_source_analysis", sourceReport)
             .put("manual_observations", observations).put("user_notes", notes)
+            .put("screenshot_evidence", screenshotEvidence?.let { shot -> JSONObject()
+                .put("file_name", shot.fileName).put("mime_type", shot.mimeType)
+                .put("bytes", shot.bytes.size).put("sha256", shot.sha256)
+                .put("added_at_utc", shot.addedAtUtc)
+                .put("origin", "user-selected image; visual contents not interpreted") } ?: JSONObject.NULL)
             .put("full_text_report", report)
         jsonReport = evidence.toString(2)
         val reportValidation = FinalReportValidator.validate(report, jsonReport)
@@ -493,8 +542,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("full_text_report", report)
         jsonReport = evidence.toString(2)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
-        csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
-        masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
+        csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached")).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
+        masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
         status = "Scan completed for ${app.label}. Source appendix (if imported), DEX structure, bounded Smali-like listing, native clues, inventories and evidence coverage included."
     }
 
@@ -511,6 +560,15 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text("Import source ZIP / code file")
         }
         Text(sourceStatus, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { screenshotPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Import reviewed screenshot into evidence bundle")
+        }
+        Text(screenshotStatus, style = MaterialTheme.typography.bodySmall)
+        if (screenshotEvidence != null) {
+            TextButton(onClick = { screenshotEvidence = null; screenshotStatus = "Screenshot removed from the pending evidence bundle." }) {
+                Text("Remove attached screenshot")
+            }
+        }
         if (sourceReport.isNotBlank()) {
             OutlinedButton(onClick = { onExport("txt", sourceReport) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Export source analysis report (.txt)")
@@ -561,6 +619,11 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.json)") }
                 OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
                 OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
+                Button(onClick = {
+                    val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence)
+                    onExportZip(bundle)
+                }, modifier = Modifier.fillMaxWidth()) { Text("Export complete evidence bundle (.zip)") }
+                Text("ZIP includes report, JSON, CSV, master prompt, manifest and only explicitly imported screenshot evidence. Review attachments before sharing.")
                 Text("FINAL CHATGPT REPORT ready. Includes evidence provenance, source analysis, coverage, unknowns and pre-export validation.")
             }
             TextButton(onClick = { selected = null }) { Text("Choose another app") }
