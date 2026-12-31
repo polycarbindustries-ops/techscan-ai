@@ -468,7 +468,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
 
 ## Report metadata
 Collection timestamp (UTC): $collectedAt
-Report schema: 1.4
+Report schema: 1.6
 Finding labels: Verified = directly observed; Probable = heuristic indicator; Unknown = not established.
 
 [APP IDENTITY — VERIFIED]
@@ -611,9 +611,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         report += "\n\n" + researchGapReport
         if (cleanRoomBrief.isNotBlank()) report += "\n\n" + cleanRoomBrief
         if (assetCollection != null) report += "\n\n" + assetCollection!!.report
-        val evidence = JSONObject().put("schema_version", "1.5")
+        val evidence = JSONObject().put("schema_version", "1.6")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "bounded Unity package structure path fingerprint", "research completeness and evidence quality audit")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -621,6 +621,11 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("verified", verifiedEvidenceCount)
                 .put("probable", probableEvidenceCount)
                 .put("unknown", unknownEvidenceCount)
+                .put("assumed", completeness.assumed)
+                .put("not_applicable", completeness.notApplicable)
+                .put("duplicate_record_candidates", completeness.duplicateRecords)
+                .put("missing_provenance_records", completeness.missingProvenanceRecords)
+                .put("analyzer_stage_score_percent", completeness.stageScore)
                 .put("analyzer_outputs", JSONArray(listOf(
                     "Package metadata: ${packageMetadataAnalysis.components.size} components; ${packageMetadataAnalysis.permissions.size} permissions",
                     "APK ZIP inventory: ${entries.distinct().size} entries",
@@ -729,7 +734,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         jsonReport = evidence.toString(2)
         deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
-        csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached")).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
+        csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached"), "evidence_total" to ledger.entries.size.toString(), "evidence_verified" to verifiedEvidenceCount.toString(), "evidence_probable" to probableEvidenceCount.toString(), "evidence_unknown" to unknownEvidenceCount.toString(), "evidence_assumed" to completeness.assumed.toString(), "duplicate_record_candidates" to completeness.duplicateRecords.toString(), "missing_provenance_records" to completeness.missingProvenanceRecords.toString(), "analyzer_stage_score_percent" to completeness.stageScore.toString(), "research_pack_integrity_at_scan" to "NOT_CHECKED").joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
         status = "Scan complete for ${app.label}."
     }
