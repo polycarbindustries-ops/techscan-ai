@@ -39,6 +39,25 @@ class CleanRoomEvidenceBriefTest {
     }
 
     @Test
+    fun aiHandoffPromptUsesOnlySourceFreeBriefAndIndependentObservations() {
+        val brief = "Source-free inventory: src/Main.kt | SHA256=abc"
+        val prompt = CleanRoomEvidenceBrief.buildAiHandoffPrompt(brief, "Observed: user taps Start and sees a menu.")
+
+        assertTrue(prompt.contains("functional specification only"))
+        assertTrue(prompt.contains("Observed: user taps Start and sees a menu."))
+        assertTrue(prompt.contains("Wait for explicit human review before implementation"))
+        assertFalse(prompt.contains("fun main()"))
+    }
+
+    @Test
+    fun aiHandoffPromptMarksMissingObservationsUnknown() {
+        val prompt = CleanRoomEvidenceBrief.buildAiHandoffPrompt("brief only", "")
+
+        assertTrue(prompt.contains("UNKNOWN — no independent user observations supplied yet"))
+        assertTrue(prompt.contains("never invent behaviour"))
+    }
+
+    @Test
     fun excludesGeneratedAndUnsupportedFilesFromInventory() {
         val brief = CleanRoomEvidenceBrief.buildReport(
             listOf(
