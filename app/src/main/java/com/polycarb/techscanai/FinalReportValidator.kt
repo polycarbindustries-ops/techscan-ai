@@ -43,7 +43,7 @@ object FinalReportValidator {
             "schema_version", "collected_at_utc", "app", "permissions",
             "evidence_coverage", "full_text_report"
         )
-        val missingJsonKeys = requiredJsonKeys.filter { evidenceObject?.has(it) != true || evidenceObject.isNull(it) }
+        val missingJsonKeys = requiredJsonKeys.filter { evidenceObject?.has(it) != true || evidenceObject?.isNull(it) != false }
         val appObject = evidenceObject?.optJSONObject("app")
         val appIdentityValid = appObject != null &&
             listOf("name", "package", "version").all { appObject.has(it) && !appObject.isNull(it) }
