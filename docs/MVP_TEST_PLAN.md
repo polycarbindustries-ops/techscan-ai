@@ -11,7 +11,7 @@
 3. Search by app name and package name.
 4. Confirm Google-owned/system apps are filtered; third-party Play Store apps should remain eligible when not classified as system apps.
 
-## Scan and export
+## APK scan and export
 1. Select an app you own or are authorized to inspect.
 2. Run Scan technical evidence.
 3. Confirm identity, requested permissions, APK inventory and heuristic labels appear.
@@ -19,5 +19,15 @@
 5. Export TXT and verify it opens.
 6. Record any crash, empty inventory, or permission mismatch.
 
+## Source code analysis
+1. Import a small ZIP containing sample Kotlin/Java, JavaScript/TypeScript and Python files.
+2. Confirm file counts, language groups, line counts, import-like and declaration-like counts.
+3. Include harmless test examples for a credential-like assignment, plain HTTP URL, WebView JavaScript setting, process launch, innerHTML assignment and SQL string concatenation.
+4. Confirm each matched finding shows the correct file and line and labels the result PROBABLE.
+5. Confirm secret-like values are not printed in the report.
+6. Import a single supported source file and verify analysis/export.
+7. Try a file larger than 20 MB and confirm a clear rejection message.
+8. Confirm imported code is never executed and the report explains heuristic limitations.
+
 ## Boundaries
-A successful scan does not mean original source code, private app data, backend code, or proprietary algorithms were recovered. Do not test against apps or data without authorization.
+A successful APK scan does not mean original source code, private app data, backend code, or proprietary algorithms were recovered. Source-code findings are review prompts, not proof of vulnerabilities. Do not test against apps, code or data without authorization.
