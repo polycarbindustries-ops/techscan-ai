@@ -13,6 +13,7 @@ object FinalReportValidator {
         "READABLE APK ASSETS",
         "DEX / NATIVE BINARY INVENTORY",
         "DEX / NATIVE CODE STRINGS",
+        "APK CODE RECOVERY STATUS",
         "Full source-code appendix status",
         "GAME RECONSTRUCTION BLUEPRINT",
         "EVIDENCE COVERAGE",
