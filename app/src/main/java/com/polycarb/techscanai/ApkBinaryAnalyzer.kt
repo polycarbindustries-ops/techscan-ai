@@ -94,6 +94,7 @@ object ApkBinaryAnalyzer {
             appendLine("Native libraries: " + native)
             appendLine("Native architectures observed: " + (architectures.joinToString(", ").ifBlank { "none identified" }))
             appendLine("Unavailable/skipped containers or entries: " + skipped)
+            appendLine("Archive traversal limit: $MAX_ARCHIVE_ENTRIES ZIP entries per APK container.")
             appendLine()
             artifacts.forEach {
                 appendLine(it.apkRole + " | " + it.kind + " | " + it.architecture + " | " +
