@@ -1,0 +1,71 @@
+package com.polycarb.techscanai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class ApkVisualAssetCollectorTest {
+    @Test
+    fun collectsSupportedVisualAssetsAndWritesManifest() {
+        val apk = archive(
+            "assets/models/hero.glb" to byteArrayOf(0x67, 0x6c, 0x54, 0x46, 1, 2, 3),
+            "res/drawable/splash.png" to byteArrayOf(1, 2, 3, 4),
+            "assets/readme.txt" to "not a visual asset".toByteArray()
+        )
+        try {
+            val result = ApkVisualAssetCollector.collect(apk.absolutePath)
+            assertEquals(2, result.assets.size)
+            assertTrue(result.report.contains("hero.glb"))
+            assertTrue(result.report.contains("EXTRACTED"))
+            assertTrue(result.archive.isNotEmpty())
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test
+    fun skipsDuplicateContentAndUnsafePaths() {
+        val same = byteArrayOf(9, 8, 7, 6)
+        val apk = archive(
+            "assets/a/icon.png" to same,
+            "assets/b/icon.webp" to same,
+            "../outside/secret.png" to byteArrayOf(3, 2, 1)
+        )
+        try {
+            val result = ApkVisualAssetCollector.collect(apk.absolutePath)
+            assertEquals(1, result.assets.size)
+            assertEquals(1, result.duplicates)
+            assertTrue(result.skipped > 0)
+        } finally {
+            apk.delete()
+        }
+    }
+
+    @Test
+    fun recordsGltfExternalDependencyLimitation() {
+        val gltf = """{"asset":{"version":"2.0"},"buffers":[{"uri":"mesh.bin"}]}""".toByteArray()
+        val apk = archive("assets/models/scene.gltf" to gltf)
+        try {
+            val result = ApkVisualAssetCollector.collect(apk.absolutePath)
+            assertEquals(1, result.assets.size)
+            assertTrue(result.report.contains("external dependencies may be missing"))
+        } finally {
+            apk.delete()
+        }
+    }
+
+    private fun archive(vararg entries: Pair<String, ByteArray>): File {
+        val file = File.createTempFile("techscan-visual-assets", ".apk")
+        ZipOutputStream(file.outputStream()).use { zip ->
+            entries.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+}
