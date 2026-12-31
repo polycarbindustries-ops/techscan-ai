@@ -279,3 +279,5 @@ The single FINAL CHATGPT REPORT must include every safely collectable, authorize
 - The validator must require the DEX/native code-clue section, source-appendix status and game reconstruction blueprint. Structural validation does not prove evidence completeness or factual accuracy.
 
 Safety and authorization constraints remain: read-only collection; no imported-code execution; no access-control, DRM or authentication bypass; no private data extraction; no unauthorized endpoint probing; and no automatic upload of private files.
+
+- Include the complete decoded text contents of every accepted readable base/split APK entry (HTML, JavaScript, CSS, XML, JSON, configuration and other supported text) in a redacted appendix and supporting JSON. Preserve APK role/path, byte count, line count and SHA-256 of the original observed bytes. Apply heuristic secret redaction to displayed content; explicitly warn that redaction may miss secrets and that this appendix is not DEX decompilation.
