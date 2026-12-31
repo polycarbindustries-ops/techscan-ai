@@ -58,10 +58,16 @@ data class InstalledApp(val label: String, val packageName: String, val version:
 class MainActivity : ComponentActivity() {
     private var exportText by mutableStateOf("")
     private var exportZipBytes by mutableStateOf<ByteArray?>(null)
+    private var exportAssetZipBytes by mutableStateOf<ByteArray?>(null)
     private val zipDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val bytes = exportZipBytes
         if (uri != null && bytes != null) contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
         exportZipBytes = null
+    }
+    private val assetZipDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val bytes = exportAssetZipBytes
+        if (uri != null && bytes != null) contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+        exportAssetZipBytes = null
     }
     private val jsonDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) } }
     private val csvDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) } }
@@ -82,12 +88,15 @@ class MainActivity : ComponentActivity() {
         }, onExportZip = { bytes ->
             exportZipBytes = bytes
             zipDocument.launch("TechScanAI-evidence-bundle.zip")
+        }, onExportAssets = { bytes ->
+            exportAssetZipBytes = bytes
+            assetZipDocument.launch("TechScanAI-asset-stock.zip")
         }) } }
     }
 }
 
 @Composable
-fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) -> Unit) {
+fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) -> Unit, onExportAssets: (ByteArray) -> Unit) {
     val context = LocalContext.current
     val pm = context.packageManager
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
@@ -106,6 +115,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
     var screenshotStatus by remember { mutableStateOf("No screenshot evidence attached. Import only a screenshot you reviewed and intend to share.") }
+    var assetCollectionStatus by remember { mutableStateOf("Collect directly readable GLB/GLTF and image assets from the selected APK when available.") }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
 
@@ -612,6 +622,19 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text(captureStatus, style = MaterialTheme.typography.bodySmall)
             Text("Warning: capture may include private screen content. Check the target screen first and review the PNG before sharing. Some apps block screenshots.", style = MaterialTheme.typography.bodySmall)
             Button(onClick = { scan(selected!!) }, modifier = Modifier.fillMaxWidth()) { Text("Scan technical evidence") }
+            OutlinedButton(onClick = {
+                val target = selected!!
+                try {
+                    val result = ApkVisualAssetCollector.collect(target.apkPath, target.splitApkPaths)
+                    assetCollectionStatus = "Collected ${result.assets.size} assets; ${result.duplicates} duplicates skipped; ${result.skipped} skipped. Saving ZIP…"
+                    if (report.isNotBlank()) report += "\\n\\n" + result.report
+                    onExportAssets(result.archive)
+                } catch (e: Exception) {
+                    assetCollectionStatus = "Asset collection failed: ${e.message ?: e.javaClass.simpleName}"
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Smart Asset Collector — GLB / Images") }
+            Text(assetCollectionStatus, style = MaterialTheme.typography.bodySmall)
+            Text("Only directly readable files are collected. Check licenses before reuse; encrypted or unsupported bundles are skipped.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
