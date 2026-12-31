@@ -147,6 +147,8 @@ object SourceCodeAnalyzer {
         out.appendLine(SourceCrossReferenceAnalyzer.buildReport(analyzed))
         out.appendLine()
         out.appendLine(SensitiveDataReviewAnalyzer.buildReport(analyzed))
+        out.appendLine()
+        out.appendLine(StaticBoundaryReviewAnalyzer.buildReport(analyzed))
 
         return out.toString()
     }
