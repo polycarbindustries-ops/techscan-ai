@@ -81,6 +81,7 @@ object ApkBinaryAnalyzer {
                             if (digest != null) "SHA256_VERIFIED" else "HASH_NOT_COMPUTED"
                         ))
                     }
+                    if (entries.hasMoreElements()) skipped++
                 }
             } catch (_: Exception) { skipped++ }
         }
