@@ -47,7 +47,7 @@ object ApkCodeClueAnalyzer {
                         if (entry.isDirectory) continue
                         val lower = entry.name.lowercase()
                         when {
-                            lower.matches(Regex(""".*classes(\\d*)\\.dex""")) -> {
+                            lower.matches(Regex(""".*classes(\d*)\.dex""")) -> {
                                 if (entry.size !in 112..MAX_DEX_BYTES.toLong()) { skipped++; continue }
                                 val bytes = zip.getInputStream(entry).use { readBounded(it, MAX_DEX_BYTES) }
                                 if (bytes == null) { skipped++; continue }
@@ -160,9 +160,9 @@ object ApkCodeClueAnalyzer {
     }
 
     private fun redact(value: String): String {
-        var safe = Regex("""(?i)([?&](?:token|key|secret|password|auth)=)[^&\\s]+""")
+        var safe = Regex("""(?i)([?&](?:token|key|secret|password|auth)=)[^&\s]+""")
             .replace(value) { it.groupValues[1] + "[REDACTED]" }
-        safe = Regex("""(?i)(bearer\\s+)[A-Za-z0-9._~-]{12,}""")
+        safe = Regex("""(?i)(bearer\s+)[A-Za-z0-9._~-]{12,}""")
             .replace(safe) { it.groupValues[1] + "[REDACTED]" }
         return safe.take(180)
     }
