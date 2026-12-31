@@ -264,6 +264,9 @@ ${readableAssetAnalysis.report}
 [DEX / NATIVE BINARY INVENTORY]
 ${binaryInventory.report}
 
+[DEX / NATIVE CODE STRINGS — READ-ONLY STATIC CLUES]
+${codeClues.report}
+
 [EVIDENCE COVERAGE]
 ${coverage.report}
 
@@ -277,7 +280,7 @@ ${sourceReport.ifBlank { "NOT PROVIDED. No user-selected source project was impo
 - DEX/native files: ZIP inventory and SHA-256; bounded DEX string-table and native printable-string extraction only; no decompilation, disassembly or execution.
 - Framework/SDK clues: filename-based heuristics only; presence does not prove active use.
 - Manual observations: user-supplied and not independently verified.
-- Source import: independently selected input; not assumed to match the installed package.
+- Source import: independently selected authorized text files; file inventory, SHA-256 and full code appendix are included after heuristic secret redaction; not assumed to match the installed package.
 
 ## Reconstruction hypotheses — NOT VERIFIED
 Use only observed PROBABLE clues to form testable hypotheses. Do not invent missing classes, call graphs, APIs, server behavior, game rules or original source. Cite supporting file paths and list alternative explanations.
@@ -379,7 +382,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         jsonReport = evidence.toString(2)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
-        masterPrompt = "ONE-PASS BUILD MODE: Read the complete FINAL CHATGPT REPORT and every attached evidence file before acting. Do not ask routine clarification questions. Confirm target identity, files actually read and unreadable files. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact paths/lines. For non-blocking gaps, choose sensible defaults, record each in an ASSUMPTIONS register with rationale, and continue. If the target is a game, extract genre, camera, rules, controls, screens, entities, progression, win/loss, assets, engine/platform and multiplayer clues; implement an ORIGINAL, complete, playable game with core loop, input, state, UI, feedback, win/restart and responsive behavior. For other software, implement its core workflow end-to-end. Deliver working project files and source, not only a plan. Use original assets/placeholders; do not copy proprietary code/assets/branding or claim unsupported fidelity. Run builds/tests where available, fix failures and state exact verified results. Never invent unseen source, backend behavior, APIs, credentials or test outcomes. Ask only if a missing fact makes safe or meaningful progress impossible; otherwise proceed. Finish with implemented-vs-assumed features, test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
+        masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, full authorized source-code appendix, all DEX/native string clues, inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\\n\\n" + report
         status = "Scan completed for ${app.label}. Source appendix (if imported), DEX/native string clues, inventories and evidence coverage included."
     }
 
