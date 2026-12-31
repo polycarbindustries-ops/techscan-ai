@@ -21,6 +21,11 @@ object DeepResearchPromptBuilder {
             "Evidence coverage, collection methods and limitations",
             "Authorized source-project analysis, dependency manifests and cross-references (if supplied)",
             "Sensitive-data review findings (heuristic only)",
+            "Evidence ledger with source, locator, method, timestamp, label, confidence and limitations (if exported)",
+            "Source architecture map and probable layer groupings (if exported)",
+            "Research gap analysis and contradiction candidates (if exported)",
+            "Source-free clean-room brief and independent observations (if exported)",
+            "Smart Asset Stock ZIP manifest with VERIFIED_REUSE_SAFE and UNVERIFIED quarantine counts (if supplied)",
             "Manual observations, user notes and reviewed screenshot metadata (if supplied)"
         )
         return buildString {
@@ -55,6 +60,7 @@ object DeepResearchPromptBuilder {
             appendLine("H. External research bibliography with exact citations and dates.")
             appendLine("I. Contradictions, missing evidence and prioritized research questions.")
             appendLine("J. Safe next-step test plan and a clean-room functional specification based only on approved observations/public requirements.")
+            appendLine("K. Research-gap priority list and contradiction review, preserving conflicting records without silently choosing a winner.")
             appendLine()
             appendLine("[IMPORTANT WORKFLOW]")
             appendLine("Research first. Do not start coding, cloning or reconstruction in this pass. Finish the dossier, list assumptions separately, and wait for the user's next instruction before implementation.")
@@ -67,7 +73,11 @@ object DeepResearchPromptBuilder {
             appendLine(notes.ifBlank { "None supplied." })
             appendLine()
             appendLine("[TECHSCAN REPORT ATTACHMENT]")
-            appendLine("Attach FINAL_CHATGPT_REPORT.txt and evidence.json (or the complete evidence ZIP). The report has ${report.length} characters; it is not embedded in this prompt to avoid duplicate oversized exports.")
+            appendLine("UPLOAD FORMAT: this prompt and the generated reports are plain UTF-8 .txt files and can be uploaded directly to ChatGPT.")
+            appendLine("Attach this TechScanAI-Deep-Research-Prompt.txt together with FINAL_CHATGPT_REPORT.txt and TechScanAI-evidence-bundle.zip. Attach evidence.json or evidence.csv separately if needed.")
+            appendLine("If separately exported, also attach the evidence ledger, source architecture map, research-gap report, contradiction report, clean-room brief and Smart Asset Stock ZIP when relevant.")
+            appendLine("Confirm each attachment is actually accessible before analyzing it. Never assume that a ZIP or screenshot was read if it is unavailable.")
+            appendLine("The report has ${report.length} characters; it is not embedded in this prompt to avoid duplicate oversized exports.")
             appendLine()
             appendLine("[EVIDENCE JSON STATUS]")
             appendLine("JSON parseable by prompt builder: ${root.length() > 0}")
