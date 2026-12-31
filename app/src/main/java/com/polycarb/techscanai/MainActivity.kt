@@ -211,6 +211,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val dexDisassembly = ApkDexDisassembler.analyze(app.apkPath, app.splitApkPaths)
+        val binaryXmlAnalysis = AndroidBinaryXmlAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val coverage = EvidenceCoverageCalculator.calculate(
             hasIdentity = app.packageName.isNotBlank(),
             componentCount = packageMetadataAnalysis.components.size,
@@ -232,7 +233,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
 
 ## Report metadata
 Collection timestamp (UTC): $collectedAt
-Report schema: 1.3
+Report schema: 1.4
 Finding labels: Verified = directly observed; Probable = heuristic indicator; Unknown = not established.
 
 [APP IDENTITY — VERIFIED]
@@ -268,6 +269,12 @@ ${binaryInventory.report}
 [DEX / NATIVE CODE STRINGS — READ-ONLY STATIC CLUES]
 ${codeClues.report}
 
+[DEX STRUCTURE AND BOUNDED SMALI-LIKE LISTING]
+${dexDisassembly.report}
+
+[ANDROID BINARY XML — DECODED STRUCTURE]
+${binaryXmlAnalysis.report}
+
 [EVIDENCE COVERAGE]
 ${coverage.report}
 
@@ -281,7 +288,7 @@ ${if (sourceReport.isNotBlank()) "AUTHORIZED SOURCE APPENDIX INCLUDED in the sou
 - Original source files recovered from installed APK: NOT RECOVERED.
 - DEX: archive inventory, hashes, string constants, class/method descriptors and bounded Smali-like opcode/reference/literal listings; not original Java/Kotlin source and not a complete call graph.
 - Native libraries: archive inventory, hashes and bounded printable strings only; no native disassembly or decompilation.
-- Android resources: readable packaged text assets and filenames are inspected; complete binary resource-table decoding is not performed.
+- Android resources: readable text XML and bounded compiled binary XML (manifest, layout, menu, navigation and res XML) are decoded where supported; resources.arsc, complete resource resolution, styles/theme inheritance and runtime UI are not decoded.
 - If the user supplies authorized original source, the accepted supported files are included in the source appendix. This is the only current route for full readable source text.
 - No imported code is executed; no private app data is accessed; no authentication/DRM bypass or private endpoint probing is performed.
 
@@ -313,7 +320,8 @@ ChatGPT must fill each row from the evidence above and preserve the status. If e
 - App identity / requested permissions: Android PackageManager metadata.
 - Components / signing / grant flags: PackageManager; signing fingerprint is not independent publisher verification.
 - APK text files: bounded ZIP-entry reads; complete accepted decoded text is included in a redacted appendix; SHA-256 hashes identify original observed bytes; heuristic clues are PROBABLE.
-- DEX/native files: ZIP inventory and SHA-256; bounded DEX string-table extraction plus structural/method opcode listing; native printable-string extraction only; no original-source recovery or code execution.
+- DEX/native files: ZIP inventory and SHA-256; bounded DEX string-table extraction plus class/field/method/opcode/reference/literal listing; native printable-string extraction only; no original-source recovery or code execution.
+- Compiled Android XML: bounded chunk decoder for manifest and selected res XML entries; file path, base/split role, size, SHA-256 and decode status retained; resource table values may remain unresolved.
 - Framework/SDK clues: filename-based heuristics only; presence does not prove active use.
 - Manual observations: user-supplied and not independently verified.
 - Source import: independently selected authorized text files; file inventory, SHA-256 and full code appendix are included after heuristic secret redaction; not assumed to match the installed package.
@@ -356,7 +364,7 @@ $notes
 [UNKNOWN / NOT COLLECTED]
 Runtime behavior, private app data, server-side logic, source files not supplied by the user, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
 """.trimIndent()
-        val evidence = JSONObject().put("schema_version", "1.3")
+        val evidence = JSONObject().put("schema_version", "1.4")
             .put("collected_at_utc", collectedAt)
             .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
@@ -385,6 +393,16 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("skipped", dexDisassembly.skipped)
                 .put("truncated", dexDisassembly.truncated)
                 .put("report", dexDisassembly.report))
+            .put("android_binary_xml", JSONObject()
+                .put("containers_inspected", binaryXmlAnalysis.containersInspected)
+                .put("skipped", binaryXmlAnalysis.skipped)
+                .put("truncated", binaryXmlAnalysis.truncated)
+                .put("total_bytes", binaryXmlAnalysis.totalBytes)
+                .put("files", JSONArray(binaryXmlAnalysis.files.map { file -> JSONObject()
+                    .put("apk_role", file.apkRole).put("path", file.path).put("bytes", file.bytes)
+                    .put("sha256", file.sha256).put("elements", file.elements)
+                    .put("attributes", file.attributes).put("status", file.status).put("xml", file.xml) }))
+                .put("report", binaryXmlAnalysis.report))
             .put("binary_inventory", JSONObject()
                 .put("dex_count", binaryInventory.dexCount)
                 .put("native_count", binaryInventory.nativeCount)
@@ -426,7 +444,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         jsonReport = evidence.toString(2)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
-        masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
+        masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Extract a game feature matrix covering genre, camera, world/board, players, controls, rules/state transitions, entities, screens/navigation, scoring/progression/economy, win/loss/restart, animation/audio, multiplayer/network indicators, monetization clues, assets, dependencies, engine and platform. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
         status = "Scan completed for ${app.label}. Source appendix (if imported), DEX structure, bounded Smali-like listing, native clues, inventories and evidence coverage included."
     }
 
