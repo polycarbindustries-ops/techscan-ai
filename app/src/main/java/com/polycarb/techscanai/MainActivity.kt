@@ -347,6 +347,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val dexDisassembly = ApkDexDisassembler.analyze(app.apkPath, app.splitApkPaths)
+        val permissionRisk = PermissionRiskAnalyzer.analyze(app.permissions, dexDisassembly.report)
         val binaryXmlAnalysis = AndroidBinaryXmlAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val resourceTableAnalysis = AndroidResourceTableAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val coverage = EvidenceCoverageCalculator.calculate(
@@ -418,6 +419,28 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             addLedger("ARCH-CLUE-${index + 1}", "Architecture and module relationships", "Possible hybrid/web architecture clue observed: $clue", "PROBABLE", "Installed APK ZIP inventory", clue, "Filename/path heuristic", "MEDIUM", "A config or bridge file does not establish the complete runtime architecture.")
         }
         val unityStructure = UnityStructureAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        val il2cppMetadata = Il2CppMetadataAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        permissionRisk.findings.forEachIndexed { index, finding ->
+            val declared = finding.optString("type") == "DECLARED_PERMISSION"
+            addLedger("RISK-MAP-${index + 1}", "Permission and sensitive API risk",
+                "${finding.optString("id")} | ${finding.optString("interpretation")}",
+                if (declared) "VERIFIED" else "PROBABLE",
+                if (declared) "Android PackageManager requested-permission metadata" else "Bounded DEX static listing",
+                finding.optString("id"), "Permission taxonomy or static token matching",
+                if (declared) "HIGH" else "LOW_TO_MEDIUM",
+                "Capability declaration or static API reference does not prove runtime use, reachability, collection, or misuse.")
+        }
+        if (il2cppMetadata.filesFound == 0) {
+            addLedger("IL2CPP-METADATA-NOT-FOUND", "IL2CPP metadata structure",
+                "No global-metadata.dat file was found in inspected APK containers.", "UNKNOWN",
+                "Bounded installed APK ZIP inventory", "global-metadata.dat", "Filename search within bounded ZIP entry scan",
+                "NOT_RATED", "Absence within bounds does not prove the app is not IL2CPP-based.")
+        } else {
+            addLedger("IL2CPP-METADATA-FILES", "IL2CPP metadata structure",
+                "${il2cppMetadata.filesFound} global-metadata.dat candidate file(s) observed; status=${il2cppMetadata.status}.", "VERIFIED",
+                "Installed APK ZIP containers", "global-metadata.dat", "Bounded filename discovery and read-only header validation",
+                "HIGH_FOR_FILE_PRESENCE", "Header validation is structural only; no table decoding or source recovery.")
+        }
         unityStructure.indicators.take(100).forEachIndexed { index, path ->
             addLedger("UNITY-PATH-${index + 1}", "Engine and framework indicators", "Unity-related APK path observed: $path", "VERIFIED", "Installed APK ZIP container", path, "Bounded ZIP path fingerprint", "HIGH", "Path presence does not prove runtime use or reveal game logic.")
         }
@@ -460,6 +483,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             ResearchStage("Readable APK text assets", if (readableAssetAnalysis.skipped > 0 || readableAssetAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", readableAssetAnalysis.files.size, readableAssetAnalysis.skipped, "Bounded text extraction."),
             ResearchStage("DEX and native inventory", if (binaryInventory.skipped > 0) "PARTIAL" else "COMPLETED", binaryInventory.dexCount + binaryInventory.nativeCount, binaryInventory.skipped, "Inventory is not source recovery."),
             ResearchStage("DEX structure listing", if (dexDisassembly.skipped > 0 || dexDisassembly.truncated) "PARTIAL" else "COMPLETED", dexDisassembly.classesRead + dexDisassembly.methodsRead, dexDisassembly.skipped, "Bounded metadata/opcode listing."),
+            ResearchStage("Permission and sensitive API risk map", "COMPLETED", permissionRisk.findings.size, detail = "Declared capabilities and static API tokens only; no runtime-use inference."),
+            ResearchStage("IL2CPP metadata header", when { il2cppMetadata.status == "NOT_FOUND" -> "NOT_APPLICABLE"; il2cppMetadata.status == "PARTIAL" -> "PARTIAL"; il2cppMetadata.status == "COMPLETED" -> "COMPLETED"; else -> "UNKNOWN" }, il2cppMetadata.filesFound, detail = "Bounded header validation only; no metadata table or code reconstruction."),
             ResearchStage("Compiled Android XML", if (binaryXmlAnalysis.skipped > 0 || binaryXmlAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", binaryXmlAnalysis.files.size, binaryXmlAnalysis.skipped, "Selected XML only; resource references may remain unresolved."),
             ResearchStage("Android resource table", if (resourceTableAnalysis.skipped > 0 || resourceTableAnalysis.truncated) "PARTIAL" else "COMPLETED", resourceTableAnalysis.files.size, resourceTableAnalysis.skipped, "Bounded parser; not a complete runtime resolver."),
             ResearchStage("Unity package structure", when { unityStructure.skippedContainers > 0 || unityStructure.truncatedContainers > 0 -> "PARTIAL"; unityStructure.indicators.isEmpty() -> "NOT_APPLICABLE"; else -> "COMPLETED" }, unityStructure.indicators.size, unityStructure.skippedContainers + unityStructure.truncatedContainers, "Path fingerprint only; no scenes or serialized asset parsing."),
@@ -496,6 +521,9 @@ $permissions
 [PERMISSION INTERPRETATION — CAUTIOUS]
 $permissionCaution
 
+[PERMISSION AND SENSITIVE API RISK MAP]
+${permissionRisk.report}
+
 [HYBRID / WEB ARCHITECTURE INDICATORS]
 $architectureLines
 
@@ -504,6 +532,9 @@ $engineLines
 
 [UNITY PACKAGE STRUCTURE FINGERPRINT]
 ${unityStructure.report}
+
+[IL2CPP METADATA STRUCTURAL INSPECTION]
+${il2cppMetadata.report}
 
 [APK CONTENT INVENTORY — VERIFIED FILENAMES]
 $assetLines
@@ -626,7 +657,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         if (assetCollection != null) report += "\n\n" + assetCollection!!.report
         val evidence = JSONObject().put("schema_version", "1.6")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "bounded Unity package structure path fingerprint", "research completeness and evidence quality audit")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "research completeness and evidence quality audit")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -652,6 +683,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("architecture_indicators", JSONArray(architecture.distinct()))
             .put("sdk_fingerprints", JSONArray(fingerprints.distinct()))
             .put("unity_structure", JSONObject(unityStructure.json))
+            .put("permission_risk_analysis", JSONObject(permissionRisk.json))
+            .put("il2cpp_metadata_analysis", JSONObject(il2cppMetadata.json))
             .put("research_completeness", JSONObject(completeness.json))
             .put("apk_inventory", JSONArray(entries.distinct()))
             .put("package_metadata", JSONObject()
