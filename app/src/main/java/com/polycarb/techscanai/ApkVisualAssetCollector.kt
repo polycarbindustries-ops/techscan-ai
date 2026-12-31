@@ -39,7 +39,11 @@ object ApkVisualAssetCollector {
     private const val MAX_TOTAL_BYTES = 24 * 1024 * 1024
     private val supported = setOf("glb", "gltf", "png", "jpg", "jpeg", "webp", "ktx", "ktx2")
 
-    fun collect(\n        baseApkPath: String,\n        splitApkPaths: List<String> = emptyList(),\n        verifiedPublicDomainOrCc0Paths: Set<String> = emptySet()\n    ): VisualAssetCollection {
+    fun collect(
+        baseApkPath: String,
+        splitApkPaths: List<String> = emptyList(),
+        verifiedPublicDomainOrCc0Paths: Set<String> = emptySet()
+    ): VisualAssetCollection {
         val collected = mutableListOf<CollectedVisualAsset>()
         val payloads = linkedMapOf<String, ByteArray>()
         val hashes = mutableSetOf<String>()
@@ -138,12 +142,14 @@ object ApkVisualAssetCollector {
                 .put("bytes", asset.bytes)
                 .put("sha256", asset.sha256)
                 .put("extraction_status", "EXTRACTED")
-                .put("license_status", "VERIFIED_PUBLIC_DOMAIN_OR_CC0")\n                .put("reuse_policy", "No attribution, payment or additional permission condition recorded"))
+                .put("license_status", "VERIFIED_PUBLIC_DOMAIN_OR_CC0")
+                .put("reuse_policy", "No attribution, payment or additional permission condition recorded"))
         }
         val manifest = JSONObject()
             .put("schema_version", "1.0")
             .put("collector", "TechScan AI Smart Asset Collector")
-            .put("collection_mode", "bounded, read-only extraction with strict reuse-rights allowlist")\n            .put("rights_policy", "Only independently verified Public Domain or CC0 paths are exported; all other assets are excluded.")
+            .put("collection_mode", "bounded, read-only extraction with strict reuse-rights allowlist")
+            .put("rights_policy", "Only independently verified Public Domain or CC0 paths are exported; all other assets are excluded.")
             .put("asset_count", collected.size)
             .put("total_bytes", totalBytes)
             .put("duplicates_skipped", duplicates)
@@ -154,7 +160,9 @@ object ApkVisualAssetCollector {
                 "Only directly readable, supported files found in APK ZIP containers are collected.",
                 "Encrypted, inaccessible, oversized, unsupported, runtime-generated or proprietary bundled assets may be unavailable.",
                 "No DRM, authentication or encryption is bypassed; no imported code is executed.",
-                "Only files explicitly supplied in the independently verified Public Domain/CC0 allowlist are exported.",\n                "APK contents alone do not establish rights. Missing, unknown, proprietary or conditionally licensed assets are excluded.",\n                "The allowlist must be based on authoritative rights evidence; a filename, app manifest or unsupported self-claim is insufficient."
+                "Only files explicitly supplied in the independently verified Public Domain/CC0 allowlist are exported.",
+                "APK contents alone do not establish rights. Missing, unknown, proprietary or conditionally licensed assets are excluded.",
+                "The allowlist must be based on authoritative rights evidence; a filename, app manifest or unsupported self-claim is insufficient."
             )))
 
         val archive = ByteArrayOutputStream()
@@ -171,7 +179,8 @@ object ApkVisualAssetCollector {
 
         val report = buildString {
             appendLine("[SMART ASSET COLLECTOR — VERIFIED FILE OBSERVATIONS]")
-            appendLine("Assets extracted: ${collected.size}")\n            appendLine("Rights policy: VERIFIED PUBLIC DOMAIN / CC0 ONLY; unknown or conditional licences excluded.")
+            appendLine("Assets extracted: ${collected.size}")
+            appendLine("Rights policy: VERIFIED PUBLIC DOMAIN / CC0 ONLY; unknown or conditional licences excluded.")
             appendLine("Total original bytes collected: $totalBytes")
             appendLine("Content duplicates skipped: $duplicates")
             appendLine("Skipped entries/files/containers: $skipped")
@@ -183,7 +192,8 @@ object ApkVisualAssetCollector {
             if (gltfFiles.isNotEmpty()) {
                 appendLine("GLTF external dependencies may be missing: " + gltfFiles.joinToString(", "))
             }
-            appendLine("Exported assets: only paths pre-verified as Public Domain or CC0 by the caller.")\n            appendLine("All other candidate assets were excluded; an APK cannot establish reuse rights by itself.")
+            appendLine("Exported assets: only paths pre-verified as Public Domain or CC0 by the caller.")
+            appendLine("All other candidate assets were excluded; an APK cannot establish reuse rights by itself.")
             appendLine("No code execution, DRM bypass, decryption or private data access was performed.")
         }
         return VisualAssetCollection(collected, skipped, duplicates, totalBytes, report, archive.toByteArray())
