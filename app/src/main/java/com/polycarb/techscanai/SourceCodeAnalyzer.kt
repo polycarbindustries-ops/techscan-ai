@@ -35,6 +35,7 @@ object SourceCodeAnalyzer {
         var declarations = 0
         var imports = 0
         var todoCount = 0
+        var findingCount = 0
 
         val ignoredSegments = setOf("node_modules", "vendor", "build", "dist", ".git", ".gradle", "target")
         val analyzed = files.filter { file ->
@@ -55,7 +56,8 @@ object SourceCodeAnalyzer {
                 if (Regex("""TODO|FIXME|XXX""", RegexOption.IGNORE_CASE).containsMatchIn(line)) todoCount++
 
                 fun add(severity: String, rule: String, evidence: String, explanation: String) {
-                    findings.add(Finding(severity, "PROBABLE", rule, file.path, n, evidence, explanation))
+                    findingCount++
+                    if (findings.size < 300) findings.add(Finding(severity, "PROBABLE", rule, file.path, n, evidence, explanation))
                 }
 
                 if (Regex("""(?i)(api[_-]?key|secret|password|passwd|access[_-]?token)\s*[:=]\s*['"][^'"]{8,}['"]""").containsMatchIn(line)) {
@@ -108,7 +110,7 @@ object SourceCodeAnalyzer {
                 out.appendLine("   Evidence: ${f.evidence}")
                 out.appendLine("   Explanation: ${f.explanation}")
             }
-            if (findings.size > 300) out.appendLine("Additional findings omitted from this report: ${findings.size - 300}")
+            if (findingCount > findings.size) out.appendLine("Additional findings omitted from this report: ${findingCount - findings.size}")
         }
         out.appendLine()
         out.appendLine("[LEARNING SUMMARY]")
@@ -143,8 +145,8 @@ object SourceCodeAnalyzer {
 
     private fun redactSource(source: String): String {
         var inPrivateKey = false
-        val quotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)\s*([:=])\s*(['"])[^'"]{4,}(['"])""")
-        val unquotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token)\s*([:=])\s*[^\s,;]{12,}""")
+        val quotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)\s*([:=])\s*(['"])[^'"]{4,}(['"])""")
+        val unquotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|secret|password|passwd|access[_-]?token|refresh[_-]?token)\s*([:=])\s*[^\s,;]{12,}""")
         val bearer = Regex("""(?i)(authorization\s*:\s*bearer\s+)[A-Za-z0-9._~-]{12,}""")
         return source.lines().joinToString("\n") { line ->
             when {
