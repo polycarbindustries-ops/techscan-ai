@@ -198,7 +198,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         } else {
             try {
                 val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                if (!mime.startsWith("image/")) throw IllegalArgumentException("Selected file is not an image.")
+                if (mime !in setOf("image/png", "image/jpeg", "image/webp")) throw IllegalArgumentException("Choose a PNG, JPEG or WebP screenshot.")
                 val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open selected image.")
                 val output = ByteArrayOutputStream()
                 input.use { stream ->
@@ -368,7 +368,7 @@ ${if (sourceReport.isNotBlank()) "AUTHORIZED SOURCE APPENDIX INCLUDED in the sou
 - Original source files recovered from installed APK: NOT RECOVERED.
 - DEX: archive inventory, hashes, string constants, class/method descriptors and bounded Smali-like opcode/reference/literal listings; not original Java/Kotlin source and not a complete call graph.
 - Native libraries: archive inventory, hashes and bounded printable strings only; no native disassembly or decompilation.
-- Android resources: readable text XML and bounded compiled binary XML (manifest, layout, menu, navigation and res XML) are decoded where supported; resources.arsc, complete resource resolution, styles/theme inheritance and runtime UI are not decoded.
+- Android resources: readable text XML, bounded compiled binary XML and a bounded resources.arsc parser extract supported package/type/key/string/simple-value evidence. Resource references, complete resource resolution, styles/theme inheritance, overlays and runtime configuration selection remain incomplete or UNKNOWN.
 - If the user supplies authorized original source, the accepted supported files are included in the source appendix. This is the only current route for full readable source text.
 - No imported code is executed; no private app data is accessed; no authentication/DRM bypass or private endpoint probing is performed.
 
