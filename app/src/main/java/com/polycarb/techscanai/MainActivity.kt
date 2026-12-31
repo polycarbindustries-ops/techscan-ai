@@ -25,27 +25,37 @@ data class InstalledApp(val label: String, val packageName: String, val version:
 
 class MainActivity : ComponentActivity() {
     private var exportText by mutableStateOf("")
+    private val jsonDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) } }
+    private val csvDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) } }
     private val createDocument = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
         if (uri != null) contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(exportText) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { TechScanScreen(onExport = { text ->
+        setContent { MaterialTheme { TechScanScreen(onExport = { kind, text ->
             exportText = text
-            createDocument.launch("TechScanAI-report.txt")
+            when (kind) {
+                "json" -> jsonDocument.launch("TechScanAI-evidence.json")
+                "csv" -> csvDocument.launch("TechScanAI-evidence.csv")
+                "prompt" -> createDocument.launch("TechScanAI-ChatGPT-Prompt.txt")
+                else -> createDocument.launch("TechScanAI-report.txt")
+            }
         }) } }
     }
 }
 
 @Composable
-fun TechScanScreen(onExport: (String) -> Unit) {
+fun TechScanScreen(onExport: (String, String) -> Unit) {
     val context = LocalContext.current
     val pm = context.packageManager
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<InstalledApp?>(null) }
     var report by remember { mutableStateOf("") }
+    var jsonReport by remember { mutableStateOf("") }
+    var csvReport by remember { mutableStateOf("") }
+    var masterPrompt by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var observations by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
@@ -77,6 +87,7 @@ fun TechScanScreen(onExport: (String) -> Unit) {
         } catch (_: Exception) { null }
         val entries = mutableListOf<String>()
         val fingerprints = mutableListOf<String>()
+        val architecture = mutableListOf<String>()
         try {
             if (app.apkPath.isNotBlank()) ZipFile(app.apkPath).use { zip ->
                 val e = zip.entries()
@@ -90,6 +101,10 @@ fun TechScanScreen(onExport: (String) -> Unit) {
                         name.endsWith(".otf")) entries.add(name)
                     val lower = name.lowercase()
                     when {
+                        "assets/capacitor.config.json" in lower -> architecture.add("Capacitor config: $name")
+                        "capacitor.plugins.json" in lower -> architecture.add("Capacitor plugin registry: $name")
+                        "cordova.js" in lower || "cordova_plugins.js" in lower -> architecture.add("Cordova bridge: $name")
+                        "assets/public/index.html" in lower -> architecture.add("Packaged web entry: $name")
                         "unity" in lower -> fingerprints.add("Unity indicator: $name")
                         "godot" in lower -> fingerprints.add("Godot indicator: $name")
                         "unreal" in lower || "ue4" in lower -> fingerprints.add("Unreal indicator: $name")
@@ -104,6 +119,8 @@ fun TechScanScreen(onExport: (String) -> Unit) {
         } catch (e: Exception) { entries.add("APK inventory unavailable: ${e.message}") }
 
         val permissions = p?.requestedPermissions?.joinToString("\n") { "• $it" } ?: "Not accessible"
+        val architectureLines = architecture.distinct().joinToString("\n").ifBlank { "No specific hybrid framework indicators detected." }
+        val permissionCaution = if (app.permissions.contains("android.permission.RECORD_AUDIO")) "Microphone permission requested: VERIFIED. Actual use and activation timing are UNKNOWN; voice-chat purpose is only a hypothesis." else "No RECORD_AUDIO permission listed."
         val assetLines = entries.distinct().take(1200).joinToString("\n").ifBlank { "No accessible asset entries found." }
         val engineLines = fingerprints.distinct().joinToString("\n").ifBlank { "No known engine/SDK filename indicators found. This does not prove absence." }
         report = """
@@ -118,6 +135,12 @@ Installed APK path: ${app.apkPath}
 
 [REQUESTED PERMISSIONS — VERIFIED]
 $permissions
+
+[PERMISSION INTERPRETATION — CAUTIOUS]
+$permissionCaution
+
+[HYBRID / WEB ARCHITECTURE INDICATORS]
+$architectureLines
 
 [ENGINE / SDK FINGERPRINTS — PROBABLE]
 $engineLines
@@ -137,7 +160,19 @@ $notes
 [UNKNOWN / NOT COLLECTED]
 Runtime behavior, private app data, server-side logic, complete source, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
 """.trimIndent()
-        status = "Scan completed for ${app.label}. Findings are ready to export."
+        val evidence = JSONObject().put("schema_version", "1.0")
+            .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
+            .put("permissions", JSONArray(app.permissions))
+            .put("architecture_indicators", JSONArray(architecture.distinct()))
+            .put("sdk_fingerprints", JSONArray(fingerprints.distinct()))
+            .put("apk_inventory", JSONArray(entries.distinct()))
+            .put("manual_observations", observations).put("user_notes", notes)
+            .put("full_text_report", report)
+        jsonReport = evidence.toString(2)
+        fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
+        csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
+        masterPrompt = "Analyze this evidence as a senior Android/game software analyst. Separate VERIFIED, PROBABLE and UNKNOWN. Never claim inferred code is original source. Explain architecture and limitations, identify missing evidence, and propose an original improved app design without copying protected code or assets. Explain in Hindi/Hinglish; keep code identifiers unchanged.\n\n" + report
+        status = "Scan completed for ${app.label}. TXT, JSON, CSV and ChatGPT prompt exports are ready."
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -168,7 +203,10 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
-                Button(onClick = { onExport(report) }, modifier = Modifier.fillMaxWidth()) { Text("Export report (.txt)") }
+                Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export report (.txt)") }
+                OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.json)") }
+                OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
+                OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
                 Text("Report generated. Export includes metadata, permissions, APK entry inventory, heuristic fingerprints, notes and limitations.")
             }
             TextButton(onClick = { selected = null }) { Text("Choose another app") }
