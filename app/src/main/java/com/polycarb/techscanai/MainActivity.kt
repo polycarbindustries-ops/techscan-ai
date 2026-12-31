@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 "research_analysis" -> createDocument.launch("TechScanAI-Research-Gap-Analysis.txt")
                 "cleanroom" -> createDocument.launch("TechScanAI-Clean-Room-Brief.txt")
                 "cleanroom_ai" -> createDocument.launch("TechScanAI-Clean-Room-AI-Prompt.txt")
+                "research_pack_audit" -> createDocument.launch("TechScanAI-Research-Pack-Integrity-Audit.txt")
                 else -> createDocument.launch("TechScanAI-report.txt")
             }
         }, onExportZip = { bytes ->
@@ -131,6 +132,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
     var screenshotStatus by remember { mutableStateOf("No screenshot evidence attached. Import only a screenshot you reviewed and intend to share.") }
+    var researchPackAuditReport by remember { mutableStateOf("Research pack integrity has not been checked yet.") }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
 
@@ -752,9 +754,15 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 Text("Research mode: attach this prompt with the FINAL report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
                     val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "")
-                    onExportZip(bundle)
-                }, modifier = Modifier.fillMaxWidth()) { Text("Export complete evidence bundle (.zip)") }
-                Text("ZIP includes report, JSON, CSV, master prompt, manifest and only explicitly imported screenshot evidence. Review attachments before sharing.")
+                    val audit = ResearchPackAudit.validate(bundle)
+                    researchPackAuditReport = audit.report
+                    if (audit.ready) onExportZip(bundle)
+                }, modifier = Modifier.fillMaxWidth()) { Text("Validate & export complete evidence bundle (.zip)") }
+                Text(researchPackAuditReport, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { onExport("research_pack_audit", researchPackAuditReport) }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Export ZIP integrity audit (.txt)")
+                }
+                Text("The ZIP is exported only when required files, manifest paths, byte sizes and SHA-256 hashes pass. Review attachments before sharing.")
                 Text("FINAL CHATGPT REPORT ready. Includes evidence provenance, source analysis, coverage, unknowns and pre-export validation.")
             }
             TextButton(onClick = { selected = null }) { Text("Choose another app") }
