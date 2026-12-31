@@ -10,6 +10,33 @@ import java.security.MessageDigest
 object CleanRoomEvidenceBrief {
     private val ignoredSegments = setOf("node_modules", "vendor", "build", "dist", ".git", ".gradle", "target")
 
+    fun buildAiHandoffPrompt(brief: String, independentObservations: String): String = buildString {
+        appendLine("TECHSCAN AI — CLEAN-ROOM AI SPECIFICATION MODE")
+        appendLine("Task: create an evidence-backed functional specification only. Do not write implementation code in this pass.")
+        appendLine("STRICT INPUT BOUNDARY:")
+        appendLine("- Use only the source-free brief below and the separately recorded user observations below.")
+        appendLine("- Do not request, inspect, reproduce or infer from proprietary source code, decompiler output, private APIs or hidden data.")
+        appendLine("- Do not treat filenames, hashes, symbol names or static heuristics as proof of user-visible behaviour.")
+        appendLine("- Every requirement must cite an observation/evidence item and be labelled VERIFIED, PROBABLE or UNKNOWN.")
+        appendLine("- If evidence is missing or contradictory, mark UNKNOWN and ask for a permitted observation; never invent behaviour.")
+        appendLine("- Do not copy protected code, assets, branding or distinctive expression. Recommend only original implementation from approved requirements.")
+        appendLine("OUTPUT:")
+        appendLine("1. Feature/behaviour requirements with evidence references and confidence.")
+        appendLine("2. User journeys and state transitions supported by observations.")
+        appendLine("3. Acceptance tests derived only from verified/probable requirements.")
+        appendLine("4. Unknowns, contradictions and additional lawful observations needed.")
+        appendLine("5. A clean-room implementation handoff checklist for human approval.")
+        appendLine("Stop after the specification. Wait for explicit human review before implementation.")
+        appendLine()
+        appendLine("[SOURCE-FREE EVIDENCE BOUNDARY BRIEF]")
+        appendLine(brief)
+        appendLine()
+        appendLine("[INDEPENDENT USER OBSERVATIONS]")
+        appendLine(independentObservations.ifBlank { "UNKNOWN — no independent user observations supplied yet. Do not infer app behaviour from source inventory." })
+        appendLine()
+        appendLine("This prompt is process support, not legal advice, legal certification or a guarantee of non-infringement.")
+    }
+
     fun buildReport(files: List<SourceInput>, skipped: Int, inputName: String): String {
         val accepted = files.filter { file ->
             file.path.split('/').none { it in ignoredSegments } && SourceCodeAnalyzer.isSupportedPath(file.path)
