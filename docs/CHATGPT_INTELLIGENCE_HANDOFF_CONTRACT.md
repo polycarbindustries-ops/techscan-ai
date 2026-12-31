@@ -264,3 +264,18 @@ Do not claim that a selected app has been fully understood if its private source
 
 ### Implementation discipline
 Prefer existing Android APIs and small Kotlin files. Add a library or service only when it materially improves evidence quality and can be maintained within the zero-cost constraint. Avoid a backend, login, cloud database, paid API, mandatory online account or automatic evidence upload. Keep analysis bounded so it remains usable on a phone. Do not sacrifice accuracy or safe handling merely to reduce line count.
+
+
+## 15. Complete code and reverse-engineering evidence handoff
+
+The single FINAL CHATGPT REPORT must include every safely collectable, authorized technical input that materially helps an original implementation:
+
+- When the user imports an authorized source project, include a per-file path/line/byte/SHA-256 inventory and the complete accepted supported text-file contents in a clearly labeled appendix. Apply heuristic secret redaction to likely API keys, passwords, bearer tokens and private-key blocks. State that redaction is imperfect and the appendix contains only files accepted within import limits.
+- For APK-only targets, inventory DEX and native binaries with base/split provenance and hashes. Extract bounded DEX string-table constants and printable native-library strings as clues, retaining the APK entry path and clue category. These strings are not decompiled source and do not prove runtime use.
+- Include readable packaged code/config/assets, resource filenames, manifest/package metadata, permissions, components, signing fingerprint, framework/SDK/dependency clues, source imports, user observations, and collection failures where available.
+- Never claim original source recovery from an APK. DEX method/control-flow reconstruction, native disassembly, runtime instrumentation, server-side code and private app data are separate capabilities and remain UNKNOWN unless an authorized method actually collects them.
+- Add a complete game reconstruction matrix covering product/genre, camera/view, world/board, players, controls, rules/state machine, entities, screens/navigation, scoring/progression/economy, win/loss/restart/save, animation/audio/physics, AI, multiplayer/networking, monetization, assets, engine/dependencies, platform/build, persistence, APIs/server boundaries and security/privacy.
+- The handoff prompt must instruct ChatGPT to read the entire report and code appendix, confirm which files were ingested, build an evidence matrix, label assumptions, autonomously resolve non-blocking gaps, and deliver original working project files with tests and run instructions.
+- The validator must require the DEX/native code-clue section, source-appendix status and game reconstruction blueprint. Structural validation does not prove evidence completeness or factual accuracy.
+
+Safety and authorization constraints remain: read-only collection; no imported-code execution; no access-control, DRM or authentication bypass; no private data extraction; no unauthorized endpoint probing; and no automatic upload of private files.
