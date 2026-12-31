@@ -561,6 +561,20 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
+            .put("evidence_counts", JSONObject()
+                .put("total_records", ledger.entries.size)
+                .put("verified", verifiedEvidenceCount)
+                .put("probable", probableEvidenceCount)
+                .put("unknown", unknownEvidenceCount)
+                .put("analyzer_outputs", JSONArray(listOf(
+                    "Package metadata: ${packageMetadataAnalysis.components.size} components; ${packageMetadataAnalysis.permissions.size} permissions",
+                    "APK ZIP inventory: ${entries.distinct().size} entries",
+                    "Readable APK assets: ${readableAssetAnalysis.files.size} files; ${readableAssetAnalysis.skipped} skipped",
+                    "DEX/native inventory: ${binaryInventory.dexCount} DEX; ${binaryInventory.nativeCount} native libraries",
+                    "DEX listing: ${dexDisassembly.classesRead} classes; ${dexDisassembly.methodsRead} methods; ${dexDisassembly.instructionsRead} instructions",
+                    "Binary XML: ${binaryXmlAnalysis.files.size} files; ${binaryXmlAnalysis.skipped} skipped",
+                    "Resource table: ${resourceTableAnalysis.files.size} files; ${resourceTableAnalysis.skipped} skipped"
+                ))))
             .put("architecture_indicators", JSONArray(architecture.distinct()))
             .put("sdk_fingerprints", JSONArray(fingerprints.distinct()))
             .put("apk_inventory", JSONArray(entries.distinct()))
