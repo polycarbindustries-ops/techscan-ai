@@ -30,6 +30,7 @@ object ApkCodeClueAnalyzer {
     private const val MAX_TOTAL_CLUES = 4000
     private const val MAX_PER_FILE_CLUES = 1200
     private const val MAX_STRING_BYTES = 2048
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
 
     fun analyze(baseApk: String, splitApks: List<String>): ApkCodeClueAnalysis {
         val clues = linkedSetOf<CodeStringClue>()
@@ -42,8 +43,11 @@ object ApkCodeClueAnalyzer {
             try {
                 ZipFile(path).use { zip ->
                     val entries = zip.entries()
-                    while (entries.hasMoreElements() && clues.size < MAX_TOTAL_CLUES) {
+                    var inspectedEntries = 0
+                    while (entries.hasMoreElements() && clues.size < MAX_TOTAL_CLUES &&
+                        inspectedEntries < MAX_ARCHIVE_ENTRIES) {
                         val entry = entries.nextElement()
+                        inspectedEntries++
                         if (!entry.isDirectory) {
                             val lower = entry.name.lowercase()
                             when {
@@ -67,6 +71,7 @@ object ApkCodeClueAnalyzer {
                             }
                         }
                     }
+                    if (entries.hasMoreElements() && inspectedEntries >= MAX_ARCHIVE_ENTRIES) skipped++
                 }
             } catch (_: Exception) { skipped++ }
         }
@@ -75,7 +80,7 @@ object ApkCodeClueAnalyzer {
             appendLine("DEX files with readable string tables: $dexParsed")
             appendLine("Native libraries yielding printable strings: $nativeSampled")
             appendLine("Clues retained: ${clues.size}; skipped/unreadable files: $skipped")
-            appendLine("Limits: up to 64 MiB per DEX, 8 MiB sampled per native library, $MAX_TOTAL_CLUES clues total.")
+            appendLine("Limits: up to 64 MiB per DEX, 8 MiB sampled per native library, $MAX_TOTAL_CLUES clues total, $MAX_ARCHIVE_ENTRIES ZIP entries inspected per APK container.")
             appendLine()
             if (clues.isEmpty()) appendLine("No strings were extracted within the configured limits.")
             clues.forEach { appendLine("${it.apkRole} | ${it.entryPath} | ${it.kind} | ${it.value}") }

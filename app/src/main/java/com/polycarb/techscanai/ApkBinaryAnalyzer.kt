@@ -28,6 +28,7 @@ data class BinaryInventory(
 object ApkBinaryAnalyzer {
     private const val MAX_ARTIFACTS = 1200
     private const val MAX_HASH_BYTES = 64L * 1024 * 1024
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
 
     fun analyze(baseApk: String, splitApks: List<String>): BinaryInventory {
         val artifacts = mutableListOf<BinaryArtifact>()
@@ -42,8 +43,10 @@ object ApkBinaryAnalyzer {
             try {
                 ZipFile(path).use { zip ->
                     val entries = zip.entries()
-                    while (entries.hasMoreElements()) {
+                    var inspectedEntries = 0
+                    while (entries.hasMoreElements() && inspectedEntries < MAX_ARCHIVE_ENTRIES) {
                         val entry = entries.nextElement()
+                        inspectedEntries++
                         if (entry.isDirectory) continue
                         val lower = entry.name.lowercase()
                         val isDex = lower.matches(Regex(""".*classes(\d*)\.dex"""))
@@ -78,6 +81,7 @@ object ApkBinaryAnalyzer {
                             if (digest != null) "SHA256_VERIFIED" else "HASH_NOT_COMPUTED"
                         ))
                     }
+                    if (entries.hasMoreElements()) skipped++
                 }
             } catch (_: Exception) { skipped++ }
         }
@@ -90,6 +94,7 @@ object ApkBinaryAnalyzer {
             appendLine("Native libraries: " + native)
             appendLine("Native architectures observed: " + (architectures.joinToString(", ").ifBlank { "none identified" }))
             appendLine("Unavailable/skipped containers or entries: " + skipped)
+            appendLine("Archive traversal limit: $MAX_ARCHIVE_ENTRIES ZIP entries per APK container.")
             appendLine()
             artifacts.forEach {
                 appendLine(it.apkRole + " | " + it.kind + " | " + it.architecture + " | " +

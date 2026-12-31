@@ -15,6 +15,7 @@ object ApkAssetAnalyzer {
     private const val MAX_FILES = 600
     private const val MAX_FILE_BYTES = 512 * 1024
     private const val MAX_TOTAL_BYTES = 12 * 1024 * 1024
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
     private val extensions = setOf("html", "htm", "js", "mjs", "cjs", "css", "json", "xml", "txt", "yaml", "yml", "properties", "gradle", "config", "md", "svg")
     private val routePattern = Regex("""(?i)(?:path|route|href|to)\s*[:=]\s*["']([^"'\s]{1,180})["']""")
     private val urlPattern = Regex("""https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{5,240}""")
@@ -39,8 +40,10 @@ object ApkAssetAnalyzer {
                 ZipFile(apkPath).use { zip ->
                     containersInspected++
                     val entries = zip.entries()
-                    while (entries.hasMoreElements()) {
+                    var inspectedEntries = 0
+                    while (entries.hasMoreElements() && inspectedEntries < MAX_ARCHIVE_ENTRIES) {
                         val entry = entries.nextElement()
+                        inspectedEntries++
                         if (entry.isDirectory) continue
                         val path = entry.name
                         val ext = path.substringAfterLast('.', "").lowercase()
@@ -74,6 +77,10 @@ object ApkAssetAnalyzer {
                         if (text.contains('\uFFFD')) skipped++ else inspectText(role, path, text, observations)
                         total += bytes.size
                         files.add(ApkTextFile(role, path, bytes.size, sha256(bytes), text.lines().size, language(ext), redactText(text)))
+                    }
+                    if (entries.hasMoreElements()) {
+                        skipped++
+                        observations.add("APK container $role reached the $MAX_ARCHIVE_ENTRIES-entry inspection limit; remaining entries were not inspected.")
                     }
                 }
             } catch (e: Exception) {
@@ -155,7 +162,7 @@ object ApkAssetAnalyzer {
             appendLine("Text files inventoried: " + files.size)
             appendLine("Bytes read: " + total)
             appendLine("Skipped entries/containers: " + skipped + "; bounded/truncated entries: " + truncated)
-            appendLine("Global bounds: $MAX_FILES files, $MAX_FILE_BYTES bytes/file, $MAX_TOTAL_BYTES bytes total across base and split APKs.")
+            appendLine("Global bounds: $MAX_FILES files, $MAX_FILE_BYTES bytes/file, $MAX_TOTAL_BYTES bytes total across base and split APKs; $MAX_ARCHIVE_ENTRIES ZIP entries inspected per APK container.")
             appendLine("Each listed file has a SHA-256 hash of observed bytes and retains its base/split APK provenance.")
             appendLine()
             appendLine("FILE INVENTORY")
