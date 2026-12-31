@@ -154,7 +154,7 @@ object SourceCodeAnalyzer {
         out.appendLine()
         out.appendLine(ProjectArchitectureAnalyzer.buildReport(analyzed))
         out.appendLine()
-        out.appendLine(ResearchGapAnalyzer.buildReport(analyzed, skipped))
+        out.appendLine(ResearchGapAnalyzer.buildReport(files, skipped))
 
         return out.toString()
     }
