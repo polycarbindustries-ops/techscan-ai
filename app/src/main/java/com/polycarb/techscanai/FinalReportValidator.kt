@@ -34,11 +34,29 @@ object FinalReportValidator {
             val found = report.contains(section, ignoreCase = true)
             checks.add(ReportCheck("Section: $section", found, if (found) "Present" else "Missing"))
         }
-        val jsonValid = try {
+        val evidenceObject = try {
             org.json.JSONObject(json)
-            true
-        } catch (_: Exception) { false }
+        } catch (_: Exception) { null }
+        val jsonValid = evidenceObject != null
         checks.add(ReportCheck("Supporting JSON parses", jsonValid, if (jsonValid) "Valid JSON object" else "JSON parse failed"))
+        val requiredJsonKeys = listOf(
+            "schema_version", "collected_at_utc", "app", "permissions",
+            "evidence_coverage", "full_text_report"
+        )
+        val missingJsonKeys = requiredJsonKeys.filter { evidenceObject?.has(it) != true || evidenceObject?.isNull(it) != false }
+        val appObject = evidenceObject?.optJSONObject("app")
+        val appIdentityValid = appObject != null &&
+            listOf("name", "package", "version").all { appObject.has(it) && !appObject.isNull(it) }
+        val reportTextValid = evidenceObject?.optString("full_text_report", "")?.isNotBlank() == true
+        val schemaValid = jsonValid && missingJsonKeys.isEmpty() && appIdentityValid && reportTextValid
+        val schemaDetail = when {
+            !jsonValid -> "Cannot inspect schema because JSON did not parse"
+            missingJsonKeys.isNotEmpty() -> "Missing required keys: ${missingJsonKeys.joinToString()}"
+            !appIdentityValid -> "app.name, app.package and app.version are required"
+            !reportTextValid -> "full_text_report must be non-empty"
+            else -> "Required evidence envelope and app identity are present"
+        }
+        checks.add(ReportCheck("Supporting JSON evidence schema", schemaValid, schemaDetail))
         val noTemplateTokens = !report.contains("TODO_INSERT") && !report.contains("PLACEHOLDER_REQUIRED")
         checks.add(ReportCheck("No known template tokens", noTemplateTokens, if (noTemplateTokens) "No known unresolved template markers" else "Template marker remains"))
         val ready = checks.all { it.passed }
