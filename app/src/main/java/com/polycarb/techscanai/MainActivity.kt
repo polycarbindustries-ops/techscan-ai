@@ -130,17 +130,18 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var isScanning by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
     var observations by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
+    var status by remember { mutableStateOf("Select an app to scan.") }
+    var appListStatus by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
     var sourceReport by remember { mutableStateOf("") }
     var sourceArchitectureReport by remember { mutableStateOf("") }
     var cleanRoomBrief by remember { mutableStateOf("") }
     var researchAnalysisReport by remember { mutableStateOf("") }
-    var sourceStatus by remember { mutableStateOf("Import source code you own or are authorized to inspect.") }
-    var inspectionStatus by remember { mutableStateOf("Open the target app to inspect visible screens; return here to record observations.") }
+    var sourceStatus by remember { mutableStateOf("Only import code you own or have permission to inspect.") }
+    var inspectionStatus by remember { mutableStateOf("Launch the app to inspect visible screens, then return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
     var screenshotStatus by remember { mutableStateOf("No screenshot attached. Import only a screenshot you've reviewed and intend to share.") }
-    var researchPackAuditReport by remember { mutableStateOf("Research pack integrity has not been checked yet.") }
+    var researchPackAuditReport by remember { mutableStateOf("Bundle integrity not checked yet.") }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
 
@@ -277,8 +278,9 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     p.requestedPermissions?.toList() ?: emptyList(), ai.splitSourceDirs?.toList() ?: emptyList()
                 )
             }.sortedBy { it.label.lowercase() }
-        } catch (e: Exception) { status = "App discovery failed: ${e.message}"; emptyList() }
-        status = "Found ${apps.size} eligible third-party apps. System/Google-owned apps are filtered."
+        } catch (e: Exception) { appListStatus = "App discovery failed: ${e.message}"; emptyList() }
+        if (apps.isNotEmpty()) appListStatus = "${formatCount(apps.size)} eligible third-party apps found (system and Google apps excluded)."
+        else if (appListStatus.startsWith("App discovery failed:").not()) appListStatus = "No eligible third-party apps found (system and Google apps excluded)."
     }
 
     fun scan(app: InstalledApp) {
@@ -688,6 +690,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             OutlinedButton(onClick = { selected = null; report = ""; status = "Select an app to scan." }) { Text("Home") }
         }
         Spacer(Modifier.height(8.dp))
+        Text(appListStatus, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { sourcePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
             Text("Import source ZIP / code file")
         }
@@ -716,7 +719,6 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             }
         }
         if (selected == null) {
-            Text(status, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, label = { Text("Search installed apps") }, modifier = Modifier.fillMaxWidth())
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 500.dp)) {
                 items(apps.filter { it.label.contains(query, true) || it.packageName.contains(query, true) }) { app ->
@@ -813,37 +815,37 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             }, enabled = !assetCollecting, modifier = Modifier.fillMaxWidth()) {
                 Text(if (assetCollecting) "Collecting assets..." else "Collect visual assets")
             }
-            Text("Supported: GLB, GLTF, images and KTX.", style = MaterialTheme.typography.bodySmall)
+            Text("Supported: GLB, GLTF, images, and KTX.", style = MaterialTheme.typography.bodySmall)
             Text(assetStatus, style = MaterialTheme.typography.bodySmall)
             if (assetCollection != null) {
                 OutlinedButton(onClick = { onExportAssetZip(assetCollection!!.archive) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Export asset stock (ZIP)")
                 }
             }
-            OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay / screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
-                Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export FINAL CHATGPT REPORT (.txt)") }
+                Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export final ChatGPT report (.txt)") }
+                Text("Final ChatGPT report ready. Includes evidence provenance, source analysis, coverage, unknowns, and pre-export validation.")
                 OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.json)") }
                 OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
                 OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
-                Button(onClick = { onExport("research", deepResearchPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export DEEP RESEARCH PROMPT (.txt)") }
+                Button(onClick = { onExport("research", deepResearchPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export deep research prompt (.txt)") }
                 OutlinedButton(onClick = { onExport("research_analysis", researchAnalysisReport) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Export RESEARCH GAP ANALYSIS (.txt)")
+                    Text("Export research gap analysis (.txt)")
                 }
-                Text("Research mode: attach this prompt with the FINAL report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
+                Text("Research mode: attach the deep research prompt with the final report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
                     val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "")
                     val audit = ResearchPackAudit.validate(bundle)
                     researchPackAuditReport = audit.report
                     if (audit.ready) onExportZip(bundle)
-                }, modifier = Modifier.fillMaxWidth()) { Text("Validate & export complete evidence bundle (.zip)") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Validate and export evidence bundle (.zip)") }
                 Text(researchPackAuditReport, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { onExport("research_pack_audit", researchPackAuditReport) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Export ZIP integrity audit (.txt)")
                 }
-                Text("The ZIP is exported only when required files, manifest paths, byte sizes and SHA-256 hashes pass. Review attachments before sharing.")
-                Text("FINAL CHATGPT REPORT ready. Includes evidence provenance, source analysis, coverage, unknowns and pre-export validation.")
+                Text("The ZIP exports only when required files, manifest paths, byte sizes, and SHA-256 hashes pass. Review attachments before sharing.")
             }
             TextButton(onClick = { selected = null }) { Text("Choose another app") }
         }
