@@ -71,6 +71,7 @@ object ApkCodeClueAnalyzer {
                             }
                         }
                     }
+                    if (entries.hasMoreElements() && inspectedEntries >= MAX_ARCHIVE_ENTRIES) skipped++
                 }
             } catch (_: Exception) { skipped++ }
         }
