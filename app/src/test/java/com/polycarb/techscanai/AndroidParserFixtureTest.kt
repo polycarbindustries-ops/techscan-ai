@@ -1,0 +1,132 @@
+package com.polycarb.techscanai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+class AndroidParserFixtureTest {
+    @Test
+    fun decodesMinimalSyntheticBinaryXmlStringPool() {
+        val apk = zipOf("AndroidManifest.xml" to minimalBinaryXml())
+        val result = AndroidBinaryXmlAnalyzer.analyze(apk.absolutePath)
+
+        assertEquals(1, result.files.size)
+        assertEquals("DECODED", result.files.single().status)
+        assertTrue(result.files.single().xml.isEmpty())
+        assertEquals(0, result.files.single().elements)
+    }
+
+    @Test
+    fun reportsOutOfBoundsBinaryXmlChunkAsDecodeFailureNotCrash() {
+        val malformed = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 3)
+            putShort(2, 8)
+            putInt(4, 16)
+            putShort(8, 1)
+            putShort(10, 8)
+            putInt(12, 128)
+        }.array()
+        val apk = zipOf("AndroidManifest.xml" to malformed)
+        val result = AndroidBinaryXmlAnalyzer.analyze(apk.absolutePath)
+
+        assertEquals(1, result.files.size)
+        assertTrue(result.files.single().status.startsWith("DECODE_FAILED:"))
+        assertTrue(result.files.single().xml.contains("failed safely"))
+    }
+
+    @Test
+    fun acceptsMinimalResourceTableHeaderWithoutInventingPackageData() {
+        val table = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 2)
+            putShort(2, 12)
+            putInt(4, 12)
+            putInt(8, 0)
+        }.array()
+        val apk = zipOf("resources.arsc" to table)
+        val result = AndroidResourceTableAnalyzer.analyze(apk.absolutePath, emptyList())
+
+        assertEquals(1, result.files.size)
+        assertTrue(result.files.single().status.contains("valid table header"))
+        assertEquals(null, result.files.single().packageName)
+        assertEquals(0, result.files.single().resourceEntryCount)
+    }
+
+    @Test
+    fun skipsMalformedAndTruncatedResourceTablesSafely() {
+        val malformed = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 2)
+            putShort(2, 12)
+            putInt(4, 4096)
+            putInt(8, 0)
+        }.array()
+        val apk = zipOf("resources.arsc" to malformed)
+        val result = AndroidResourceTableAnalyzer.analyze(apk.absolutePath, emptyList())
+
+        assertTrue(result.files.isEmpty())
+        assertEquals(1, result.skipped)
+        assertFalse(result.truncated)
+    }
+
+    @Test
+    fun boundsOversizedBinaryXmlAndHandlesCorruptZipWithoutThrowing() {
+        val oversized = zipOf("AndroidManifest.xml" to ByteArray(256 * 1024 + 1))
+        val oversizedResult = AndroidBinaryXmlAnalyzer.analyze(oversized.absolutePath)
+        assertTrue(oversizedResult.files.isEmpty())
+        assertTrue(oversizedResult.truncated > 0)
+        assertTrue(oversizedResult.skipped > 0)
+
+        val corrupt = File.createTempFile("techscan-corrupt", ".apk").apply {
+            writeBytes(byteArrayOf(1, 2, 3, 4, 5))
+        }
+        try {
+            val corruptResult = AndroidBinaryXmlAnalyzer.analyze(corrupt.absolutePath)
+            assertTrue(corruptResult.files.isEmpty())
+            assertEquals(1, corruptResult.skipped)
+        } finally {
+            corrupt.delete()
+        }
+    }
+
+    private fun minimalBinaryXml(): ByteArray {
+        // Root XML chunk (8 bytes) + one UTF-8 string-pool chunk (36 bytes).
+        val bytes = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.putShort(0, 3)
+        bytes.putShort(2, 8)
+        bytes.putInt(4, 44)
+
+        val p = 8
+        bytes.putShort(p, 1)       // RES_STRING_POOL_TYPE
+        bytes.putShort(p + 2, 28) // string-pool header size
+        bytes.putInt(p + 4, 36)   // chunk size
+        bytes.putInt(p + 8, 1)    // string count
+        bytes.putInt(p + 12, 0)   // style count
+        bytes.putInt(p + 16, 0x100) // UTF-8 flag
+        bytes.putInt(p + 20, 32)  // strings start
+        bytes.putInt(p + 24, 0)   // styles start
+        bytes.putInt(p + 28, 0)   // first string offset
+        bytes.put(1)              // UTF-16 length
+        bytes.put(1)              // UTF-8 byte length
+        bytes.put('x'.code.toByte())
+        bytes.put(0)
+        return bytes.array()
+    }
+
+    private fun zipOf(vararg entries: Pair<String, ByteArray>): File {
+        val file = File.createTempFile("techscan-fixture", ".apk")
+        ZipOutputStream(file.outputStream()).use { zip ->
+            entries.forEach { (name, bytes) ->
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+}
