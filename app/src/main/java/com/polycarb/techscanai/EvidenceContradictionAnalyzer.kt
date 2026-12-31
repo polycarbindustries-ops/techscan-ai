@@ -57,7 +57,7 @@ object EvidenceContradictionAnalyzer {
     private fun hasPolarity(claim: String, positive: String, negative: String): Int {
         val text = claim.lowercase()
         val negativeMatch = when (negative) {
-            "not requested" -> Regex("\\bnot\\s+requested\\b").containsMatchIn(text)
+            "not requested" -> text.contains("not requested")
             else -> Regex("\\b" + Regex.escape(negative) + "\\b").containsMatchIn(text)
         }
         if (negativeMatch) return -1
