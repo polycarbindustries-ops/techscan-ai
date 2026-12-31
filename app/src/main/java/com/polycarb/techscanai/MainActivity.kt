@@ -141,7 +141,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
     var screenshotStatus by remember { mutableStateOf("No screenshot attached. Import only a screenshot you've reviewed and intend to share.") }
-    var researchPackAuditReport by remember { mutableStateOf("Research pack integrity has not been checked yet.") }
+    var researchPackAuditReport by remember { mutableStateOf("Bundle integrity not checked yet.") }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
 
@@ -825,27 +825,27 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             if (report.isNotBlank()) {
-                Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export FINAL CHATGPT REPORT (.txt)") }
+                Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export final ChatGPT report (.txt)") }
+                Text("Final ChatGPT report ready. Includes evidence provenance, source analysis, coverage, unknowns, and pre-export validation.")
                 OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.json)") }
                 OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
                 OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
-                Button(onClick = { onExport("research", deepResearchPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export DEEP RESEARCH PROMPT (.txt)") }
+                Button(onClick = { onExport("research", deepResearchPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export deep research prompt (.txt)") }
                 OutlinedButton(onClick = { onExport("research_analysis", researchAnalysisReport) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Export RESEARCH GAP ANALYSIS (.txt)")
+                    Text("Export research gap analysis (.txt)")
                 }
-                Text("Research mode: attach this prompt with the FINAL report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
+                Text("Research mode: attach the deep research prompt with the final report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
                     val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "")
                     val audit = ResearchPackAudit.validate(bundle)
                     researchPackAuditReport = audit.report
                     if (audit.ready) onExportZip(bundle)
-                }, modifier = Modifier.fillMaxWidth()) { Text("Validate & export complete evidence bundle (.zip)") }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Validate and export evidence bundle (.zip)") }
                 Text(researchPackAuditReport, style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { onExport("research_pack_audit", researchPackAuditReport) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Export ZIP integrity audit (.txt)")
                 }
-                Text("The ZIP is exported only when required files, manifest paths, byte sizes and SHA-256 hashes pass. Review attachments before sharing.")
-                Text("FINAL CHATGPT REPORT ready. Includes evidence provenance, source analysis, coverage, unknowns and pre-export validation.")
+                Text("The ZIP exports only when required files, manifest paths, byte sizes, and SHA-256 hashes pass. Review attachments before sharing.")
             }
             TextButton(onClick = { selected = null }) { Text("Choose another app") }
         }
