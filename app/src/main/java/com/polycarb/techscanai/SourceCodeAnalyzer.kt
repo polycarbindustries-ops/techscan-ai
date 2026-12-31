@@ -57,24 +57,24 @@ object SourceCodeAnalyzer {
                 }
 
                 if (Regex("""(?i)(api[_-]?key|secret|password|passwd|access[_-]?token)\s*[:=]\s*['"][^'"]{8,}['"]""").containsMatchIn(line)) {
-                    add("HIGH", "Possible hard-coded credential", "Credential-like assignment detected; value withheld.", "Code mein credential jaisa fixed value dikh raha hai. Agar real secret hai to use source control se hata kar secure secret storage mein rakhein. Pattern false positive bhi ho sakta hai.")
+                    add("HIGH", "Possible hard-coded credential", "Credential-like assignment detected; value withheld.", "A credential-like fixed value appears in the code. If it is a real secret, remove it from source control and use secure secret storage. This pattern may be a false positive.")
                 }
                 if (Regex("""https?://""", RegexOption.IGNORE_CASE).containsMatchIn(line) &&
                     !Regex("""https://""", RegexOption.IGNORE_CASE).containsMatchIn(line) &&
                     !Regex("""localhost|127\.0\.0\.1|0\.0\.0\.0""", RegexOption.IGNORE_CASE).containsMatchIn(line)) {
-                    add("MEDIUM", "Plain HTTP URL", "An http:// URL appears in source.", "Plain HTTP connection transit mein encryption provide nahi karti. Confirm karein ki endpoint public/test-only nahi hai aur HTTPS available hai.")
+                    add("MEDIUM", "Plain HTTP URL", "An http:// URL appears in source.", "Plain HTTP does not encrypt data in transit. Confirm whether this endpoint is test-only and whether HTTPS is available.")
                 }
                 if (Regex("""(?i)javaScriptEnabled\s*=\s*true""").containsMatchIn(line)) {
-                    add("MEDIUM", "WebView JavaScript enabled", "JavaScript-enabled WebView setting detected.", "WebView JavaScript tabhi enable karein jab zaroori ho; untrusted content, unsafe bridges aur navigation restrictions ka review karein.")
+                    add("MEDIUM", "WebView JavaScript enabled", "JavaScript-enabled WebView setting detected.", "Enable JavaScript in a WebView only when required. Review untrusted content handling, JavaScript bridges, and navigation restrictions.")
                 }
                 if (Regex("""(?i)Runtime\.getRuntime\(\)\.exec|ProcessBuilder\s*\(""").containsMatchIn(line)) {
-                    add("MEDIUM", "Process execution API", "A process-launch API is referenced.", "App external process start kar sakta hai. Inputs trusted aur validated hain ya nahi, aur platform restrictions kya hain, review karein.")
+                    add("MEDIUM", "Process execution API", "A process-launch API is referenced.", "The application may launch an external process. Review input validation, trust boundaries, and platform restrictions.")
                 }
                 if (Regex("""(?i)innerHTML\s*=""").containsMatchIn(line)) {
-                    add("MEDIUM", "HTML injection review point", "A direct innerHTML assignment appears.", "Agar assigned content untrusted user input hai to HTML/script injection ka risk ho sakta hai. Context aur sanitization manually verify karein.")
+                    add("MEDIUM", "HTML injection review point", "A direct innerHTML assignment appears.", "If the assigned content contains untrusted input, HTML or script injection may be possible. Manually verify the context and sanitization.")
                 }
                 if (Regex("""(?i)(SELECT|UPDATE|DELETE|INSERT)\b.*['"]\s*\+|\+\s*.*['"]\s*(WHERE|AND|OR)\b""").containsMatchIn(line)) {
-                    add("MEDIUM", "Possible SQL string concatenation", "SQL-like statement and concatenation appear on one line.", "SQL query string concatenation user input ke saath unsafe ho sakti hai. Parameterized queries prefer karein; static pattern akela vulnerability prove nahi karta.")
+                    add("MEDIUM", "Possible SQL string concatenation", "SQL-like statement and concatenation appear on one line.", "SQL string concatenation may be unsafe when combined with user input. Prefer parameterized queries; this static pattern alone does not prove a vulnerability.")
                 }
             }
         }
