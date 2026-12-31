@@ -143,10 +143,10 @@ object SourceCodeAnalyzer {
 
     private fun redactSource(source: String): String {
         var inPrivateKey = false
-        val quotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)\\s*([:=])\\s*(['"])[^'"]{4,}(['"])""")
-        val unquotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token)\\s*([:=])\\s*[^\\s,;]{12,}""")
-        val bearer = Regex("""(?i)(authorization\\s*:\\s*bearer\\s+)[A-Za-z0-9._~-]{12,}""")
-        return source.lines().joinToString("\\n") { line ->
+        val quotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)\s*([:=])\s*(['"])[^'"]{4,}(['"])""")
+        val unquotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token)\s*([:=])\s*[^\s,;]{12,}""")
+        val bearer = Regex("""(?i)(authorization\s*:\s*bearer\s+)[A-Za-z0-9._~-]{12,}""")
+        return source.lines().joinToString("\n") { line ->
             when {
                 line.contains("-----BEGIN", ignoreCase = true) && line.contains("PRIVATE KEY", ignoreCase = true) -> {
                     inPrivateKey = true
