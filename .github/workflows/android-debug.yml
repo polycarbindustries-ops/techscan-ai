@@ -1,5 +1,10 @@
 name: Android Debug APK
 
+# Keep only the newest main-branch build active; avoid wasting runner time on stale commits.
+concurrency:
+  group: techscan-ai-android-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]
