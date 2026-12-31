@@ -1,5 +1,7 @@
 package com.polycarb.techscanai
 
+import java.security.MessageDigest
+
 data class SourceInput(val path: String, val text: String)
 
 object SourceCodeAnalyzer {
@@ -117,7 +119,51 @@ object SourceCodeAnalyzer {
         out.appendLine("No code is executed. No dependency vulnerability database, full compiler, AST, control-flow analysis, runtime testing, server-side inspection or binary decompilation is performed.")
         out.appendLine("Comments, generated files, obfuscation, split projects and unsupported formats may reduce coverage. Secrets are never printed in findings.")
         out.appendLine("Only analyze projects and source files you own or are authorized to inspect.")
+        out.appendLine()
+        out.appendLine("[SOURCE FILE INVENTORY — VERIFIED USER-SUPPLIED FILES]")
+        analyzed.forEach { file ->
+            val bytes = file.text.toByteArray(Charsets.UTF_8)
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            out.appendLine(file.path + " | " + file.text.lines().size + " lines | " + bytes.size + " bytes | SHA256=" + hash)
+        }
+        out.appendLine()
+        out.appendLine("[FULL SOURCE CODE APPENDIX — AUTHORIZED INPUT, LIKELY SECRETS REDACTED]")
+        out.appendLine("The following is the complete text of each supported file accepted by the import limits, after heuristic secret redaction. It is user-supplied source evidence, not proof that it matches the installed APK.")
+        analyzed.forEach { file ->
+            out.appendLine()
+            out.appendLine("===== SOURCE FILE: " + file.path + " =====")
+            out.appendLine(redactSource(file.text))
+            out.appendLine("===== END SOURCE FILE =====")
+        }
+        out.appendLine()
+        out.appendLine("SOURCE APPENDIX LIMITS: Only supported text files accepted by the import caps are included. Excluded, oversized, binary, generated or unsupported files are not reconstructed. Review redaction before sharing; heuristic redaction can miss secrets.")
+
         return out.toString()
+    }
+
+    private fun redactSource(source: String): String {
+        var inPrivateKey = false
+        val quotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)\\s*([:=])\\s*(['"])[^'"]{4,}(['"])""")
+        val unquotedSecret = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token)\\s*([:=])\\s*[^\\s,;]{12,}""")
+        val bearer = Regex("""(?i)(authorization\\s*:\\s*bearer\\s+)[A-Za-z0-9._~-]{12,}""")
+        return source.lines().joinToString("\\n") { line ->
+            when {
+                line.contains("-----BEGIN", ignoreCase = true) && line.contains("PRIVATE KEY", ignoreCase = true) -> {
+                    inPrivateKey = true
+                    "[REDACTED PRIVATE KEY BLOCK]"
+                }
+                inPrivateKey && line.contains("-----END", ignoreCase = true) -> {
+                    inPrivateKey = false
+                    "[END REDACTED PRIVATE KEY BLOCK]"
+                }
+                inPrivateKey -> "[REDACTED PRIVATE KEY CONTENT]"
+                else -> {
+                    var safe = quotedSecret.replace(line) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+                    safe = unquotedSecret.replace(safe) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+                    bearer.replace(safe) { it.groupValues[1] + "[REDACTED]" }
+                }
+            }
+        }
     }
 
     private fun languageFor(ext: String): String = when (ext) {
