@@ -153,11 +153,11 @@ object ApkDexDisassembler {
     private fun safeReference(instruction: ReferenceInstruction): String =
         try {
             var value = ReferenceUtil.getReferenceString(instruction.reference)
-            value = Regex("""(?i)([?&](?:token|key|secret|password|auth)=)[^&\\s]+""")
+            value = Regex("""(?i)([?&](?:token|key|secret|password|auth)=)[^&\s]+""")
                 .replace(value) { it.groupValues[1] + "[REDACTED]" }
-            value = Regex("""(?i)(bearer\\s+)[A-Za-z0-9._~-]{12,}""")
+            value = Regex("""(?i)(bearer\s+)[A-Za-z0-9._~-]{12,}""")
                 .replace(value) { it.groupValues[1] + "[REDACTED]" }
-            value = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)(\\s*[:=]\\s*)[A-Za-z0-9._~+/-]{8,}""")
+            value = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)(\s*[:=]\s*)[A-Za-z0-9._~+/-]{8,}""")
                 .replace(value) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
             value.take(240)
         } catch (_: Exception) { "<reference-unavailable>" }
