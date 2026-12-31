@@ -115,3 +115,11 @@ The Android analyzer reads `resources.arsc` from base and split APKs without exe
 ## Evidence ZIP integrity tests
 - JVM unit tests verify required archive entries, exact payload bytes, screenshot opt-in behavior, screenshot filename normalization, and every manifest-listed file's byte count and SHA-256.
 - The Android CI workflow runs `testDebugUnitTest` before `assembleDebug`; a green APK build alone is no longer the only automated gate for these bundle invariants.
+
+
+## Source analyzer hardening and regression tests
+- Source inventory tests cover extension recognition, ignored/generated directories, unsupported files, and declaration/language counts.
+- Static finding tests verify source-line locators and the PROBABLE confidence label; heuristic matches are not confirmed vulnerabilities.
+- Source appendix regression tests ensure generic `secret` and password-like assignments are redacted before export.
+- Finding storage is bounded to the first 300 findings while retaining the total count and reporting the omitted number, avoiding unbounded finding-object growth on repetitive inputs.
+- Tests do not execute imported source code or establish runtime behavior.
