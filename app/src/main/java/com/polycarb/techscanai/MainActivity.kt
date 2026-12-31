@@ -231,7 +231,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
 
 ## Report metadata
 Collection timestamp (UTC): $collectedAt
-Report schema: 1.1
+Report schema: 1.2
 Finding labels: Verified = directly observed; Probable = heuristic indicator; Unknown = not established.
 
 [APP IDENTITY — VERIFIED]
@@ -275,6 +275,14 @@ ${sourceReport.ifBlank { "NOT PROVIDED. No user-selected source project was impo
 
 ## Full source-code appendix status
 ${if (sourceReport.isNotBlank()) "AUTHORIZED SOURCE APPENDIX INCLUDED in the source-analysis section above; supported imported text files are reproduced with heuristic secret redaction." else "NOT PROVIDED. No authorized source project was imported. APK-only analysis cannot restore original source files."}
+
+## APK CODE RECOVERY STATUS — HONEST LIMITS
+- Original source files recovered from installed APK: NOT RECOVERED.
+- DEX: archive inventory, hashes and bounded string-table constants only; no Java/Kotlin source decompilation, method reconstruction, call graph or control-flow recovery.
+- Native libraries: archive inventory, hashes and bounded printable strings only; no native disassembly or decompilation.
+- Android resources: readable packaged text assets and filenames are inspected; complete binary resource-table decoding is not performed.
+- If the user supplies authorized original source, the accepted supported files are included in the source appendix. This is the only current route for full readable source text.
+- No imported code is executed; no private app data is accessed; no authentication/DRM bypass or private endpoint probing is performed.
 
 ## GAME RECONSTRUCTION BLUEPRINT — REQUIRED FEATURE/EVIDENCE MATRIX
 ChatGPT must fill each row from the evidence above and preserve the status. If evidence is absent, mark UNKNOWN rather than guessing a fact; non-blocking design choices may then be marked ASSUMED in the implementation plan.
@@ -347,7 +355,7 @@ $notes
 [UNKNOWN / NOT COLLECTED]
 Runtime behavior, private app data, server-side logic, source files not supplied by the user, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
 """.trimIndent()
-        val evidence = JSONObject().put("schema_version", "1.1")
+        val evidence = JSONObject().put("schema_version", "1.2")
             .put("collected_at_utc", collectedAt)
             .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
