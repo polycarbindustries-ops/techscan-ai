@@ -209,6 +209,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
         val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val coverage = EvidenceCoverageCalculator.calculate(
             hasIdentity = app.packageName.isNotBlank(),
             componentCount = packageMetadataAnalysis.components.size,
@@ -273,7 +274,7 @@ ${sourceReport.ifBlank { "NOT PROVIDED. No user-selected source project was impo
 - App identity / requested permissions: Android PackageManager metadata.
 - Components / signing / grant flags: PackageManager; signing fingerprint is not independent publisher verification.
 - APK text files: bounded ZIP-entry reads; hashes identify observed bytes; heuristic clues are PROBABLE.
-- DEX/native files: ZIP inventory and SHA-256 where bounded; no decompilation or disassembly.
+- DEX/native files: ZIP inventory and SHA-256; bounded DEX string-table and native printable-string extraction only; no decompilation, disassembly or execution.
 - Framework/SDK clues: filename-based heuristics only; presence does not prove active use.
 - Manual observations: user-supplied and not independently verified.
 - Source import: independently selected input; not assumed to match the installed package.
@@ -301,11 +302,11 @@ Never invent inaccessible backend behavior, unseen source, runtime results, API 
 ## Unknowns and evidence gaps
 - Runtime execution paths, screen transitions and performance were not instrumented.
 - Private application data and remote server implementation were not inspected.
-- DEX bytecode and native libraries were inventoried, not decompiled/disassembled.
+- DEX bytecode and native libraries were inventoried; bounded strings were extracted, but methods, control flow, native instructions and original source were not recovered.
 - Filename fingerprints can be stale, unused, bundled or misleading.
 - Imported source is not cryptographically linked to the installed APK.
 
-This scan does not recover original source code or proprietary algorithms.
+This scan does not recover original source code or proprietary algorithms from APK binaries. If an authorized source project is imported, accepted supported text files are included in the source appendix after heuristic secret redaction.
 
 [MANUAL OBSERVATIONS]
 $observations
@@ -314,11 +315,11 @@ $observations
 $notes
 
 [UNKNOWN / NOT COLLECTED]
-Runtime behavior, private app data, server-side logic, complete source, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
+Runtime behavior, private app data, server-side logic, source files not supplied by the user, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
 """.trimIndent()
         val evidence = JSONObject().put("schema_version", "1.1")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX/native inventory only", "user-supplied manual observations")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("architecture_indicators", JSONArray(architecture.distinct()))
@@ -329,7 +330,7 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
                 .put("permissions", JSONArray(packageMetadataAnalysis.permissions))
                 .put("signing", JSONArray(packageMetadataAnalysis.signing))
                 .put("report", packageMetadataAnalysis.report))
-            .put("binary_inventory", JSONObject()
+            .put("code_string_analysis", JSONObject()\n                .put("dex_files_parsed", codeClues.dexFilesParsed)\n                .put("native_files_sampled", codeClues.nativeFilesSampled)\n                .put("skipped", codeClues.skipped)\n                .put("clues", JSONArray(codeClues.clues.map { clue -> JSONObject()\n                    .put("apk_role", clue.apkRole).put("entry_path", clue.entryPath)\n                    .put("kind", clue.kind).put("value", clue.value) }))\n                .put("report", codeClues.report))\n            .put("binary_inventory", JSONObject()
                 .put("dex_count", binaryInventory.dexCount)
                 .put("native_count", binaryInventory.nativeCount)
                 .put("architectures", JSONArray(binaryInventory.architectures))
@@ -371,7 +372,7 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes).joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "ONE-PASS BUILD MODE: Read the complete FINAL CHATGPT REPORT and every attached evidence file before acting. Do not ask routine clarification questions. Confirm target identity, files actually read and unreadable files. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact paths/lines. For non-blocking gaps, choose sensible defaults, record each in an ASSUMPTIONS register with rationale, and continue. If the target is a game, extract genre, camera, rules, controls, screens, entities, progression, win/loss, assets, engine/platform and multiplayer clues; implement an ORIGINAL, complete, playable game with core loop, input, state, UI, feedback, win/restart and responsive behavior. For other software, implement its core workflow end-to-end. Deliver working project files and source, not only a plan. Use original assets/placeholders; do not copy proprietary code/assets/branding or claim unsupported fidelity. Run builds/tests where available, fix failures and state exact verified results. Never invent unseen source, backend behavior, APIs, credentials or test outcomes. Ask only if a missing fact makes safe or meaningful progress impossible; otherwise proceed. Finish with implemented-vs-assumed features, test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
-        status = "Scan completed for ${app.label}. DEX/native inventory and evidence coverage included."
+        status = "Scan completed for ${app.label}. Source appendix (if imported), DEX/native string clues, inventories and evidence coverage included."
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
