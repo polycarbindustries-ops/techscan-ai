@@ -33,6 +33,8 @@ data class AndroidBinaryXmlAnalysis(
 object AndroidBinaryXmlAnalyzer {
     private const val RES_XML_TYPE = 0x0003
     private const val RES_STRING_POOL_TYPE = 0x0001
+    private const val RES_XML_START_NAMESPACE_TYPE = 0x0100
+    private const val RES_XML_END_NAMESPACE_TYPE = 0x0101
     private const val RES_XML_RESOURCE_MAP_TYPE = 0x0180
     private const val RES_XML_START_ELEMENT_TYPE = 0x0102
     private const val RES_XML_END_ELEMENT_TYPE = 0x0103
@@ -148,6 +150,8 @@ object AndroidBinaryXmlAnalyzer {
         var resourceIds = IntArray(0)
         val out = StringBuilder()
         val stack = ArrayDeque<String>()
+        val namespacePrefixes = linkedMapOf<Int, String>()
+        var namespaceDeclarationsWritten = false
         var elements = 0
         var attributes = 0
         while (pos + 8 <= rootSize) {
@@ -157,6 +161,18 @@ object AndroidBinaryXmlAnalyzer {
             require(headerSize >= 8 && chunkSize >= headerSize && pos + chunkSize <= rootSize) { "invalid chunk bounds" }
             when (type) {
                 RES_STRING_POOL_TYPE -> pool = parsePool(b, pos, headerSize, chunkSize)
+                RES_XML_START_NAMESPACE_TYPE -> {
+                    require(chunkSize >= 24) { "short namespace-start chunk" }
+                    val ext = pos + 16
+                    val prefixIndex = u32(b, ext).toInt()
+                    val uriIndex = u32(b, ext + 4).toInt()
+                    namespacePrefixes[uriIndex] = pool.getOrNull(prefixIndex).orEmpty()
+                }
+                RES_XML_END_NAMESPACE_TYPE -> {
+                    require(chunkSize >= 24) { "short namespace-end chunk" }
+                    val uriIndex = u32(b, pos + 20).toInt()
+                    namespacePrefixes.remove(uriIndex)
+                }
                 RES_XML_RESOURCE_MAP_TYPE -> {
                     val count = (chunkSize - headerSize) / 4
                     resourceIds = IntArray(count) { i -> u32(b, pos + headerSize + i * 4).toInt() }
@@ -166,7 +182,7 @@ object AndroidBinaryXmlAnalyzer {
                     val ext = pos + 16
                     val ns = u32(b, ext).toInt()
                     val nameIndex = u32(b, ext + 4).toInt()
-                    val tag = pool.get(nameIndex)
+                    val tag = qualifiedName(ns, nameIndex, pool, namespacePrefixes)
                     val attrStart = u16(b, ext + 8)
                     val attrSize = u16(b, ext + 10)
                     val attrCount = u16(b, ext + 12)
@@ -174,13 +190,23 @@ object AndroidBinaryXmlAnalyzer {
                     val attrBase = ext + attrStart
                     require(attrBase >= pos + headerSize && attrBase + attrCount * attrSize <= pos + chunkSize) { "attribute table outside chunk" }
                     out.append("  ".repeat(stack.size)).append('<').append(tag)
+                    if (!namespaceDeclarationsWritten) {
+                        namespacePrefixes.forEach { (uriIndex, prefix) ->
+                            val uri = pool.getOrNull(uriIndex).orEmpty()
+                            if (prefix.isNotBlank() && uri.isNotBlank()) {
+                                out.append(" xmlns:").append(prefix).append("=\"").append(escape(uri)).append('"')
+                            }
+                        }
+                        namespaceDeclarationsWritten = true
+                    }
                     for (i in 0 until attrCount) {
                         val a = attrBase + i * attrSize
                         val attrNameIndex = u32(b, a + 4).toInt()
                         val rawIndex = u32(b, a + 8).toInt()
                         val valueType = b.get(a + 15).toInt() and 0xff
                         val valueData = u32(b, a + 16).toInt()
-                        val attrName = pool.get(attrNameIndex)
+                        val attrNamespace = u32(b, a).toInt()
+                        val attrName = qualifiedName(attrNamespace, attrNameIndex, pool, namespacePrefixes)
                         val raw = pool.getOrNull(rawIndex)
                         val value = safeAttribute(attrName, raw ?: typedValue(valueType, valueData, pool))
                         val resourceId = resourceIds.getOrNull(attrNameIndex)
@@ -196,7 +222,8 @@ object AndroidBinaryXmlAnalyzer {
                 }
                 RES_XML_END_ELEMENT_TYPE -> {
                     val ext = pos + 16
-                    val tag = pool.get(u32(b, ext + 4).toInt())
+                    val namespaceIndex = u32(b, ext).toInt()
+                    val tag = qualifiedName(namespaceIndex, u32(b, ext + 4).toInt(), pool, namespacePrefixes)
                     if (stack.isNotEmpty()) stack.removeLast()
                     out.append("\n").append("  ".repeat(stack.size)).append("</").append(tag).append('>')
                 }
@@ -279,6 +306,12 @@ object AndroidBinaryXmlAnalyzer {
         else -> "typed-value(type=0x${type.toString(16)}, data=0x${data.toUInt().toString(16).padStart(8, '0')})"
     }
 
+    private fun qualifiedName(namespaceIndex: Int, nameIndex: Int, pool: Pool, prefixes: Map<Int, String>): String {
+        val local = pool.get(nameIndex)
+        val prefix = prefixes[namespaceIndex].orEmpty()
+        return if (prefix.isBlank()) local else "$prefix:$local"
+    }
+
     private fun safeAttribute(name: String, value: String): String {
         val sensitive = Regex("(?i).*(token|secret|password|passwd|api.?key|authorization|credential).*").matches(name)
         return if (sensitive) "[REDACTED]" else redact(value)
@@ -286,7 +319,9 @@ object AndroidBinaryXmlAnalyzer {
 
     private fun redact(value: String): String {
         var safe = Regex("(?i)(bearer\\s+)[A-Za-z0-9._~-]{12,}").replace(value) { it.groupValues[1] + "[REDACTED]" }
-        safe = Regex("(?i)([?&](?:token|key|secret|password|auth)=)[^&\\s]+").replace(safe) { it.groupValues[1] + "[REDACTED]" }
+        safe = Regex("(?i)([?&](?:token|access_token|refresh_token|key|secret|password|auth)=)[^&\\s]+").replace(safe) { it.groupValues[1] + "[REDACTED]" }
+        safe = Regex("(?i)\\b(api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|passwd|authorization|credential)\\b(\\s*[:=]\\s*)[\\\"']?[^\\s\\\"',;<>]+").replace(safe) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+        safe = Regex("(?is)-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----").replace(safe, "[REDACTED PRIVATE KEY BLOCK]")
         return safe
     }
 
