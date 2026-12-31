@@ -12,8 +12,8 @@ object SensitiveDataReviewAnalyzer {
     fun buildReport(files: List<SourceInput>): String {
         val findings = mutableListOf<String>()
         var scanned = 0
-        val credential = Regex("""(?i)\\b(api[_-]?key|client[_-]?secret|secret|password|passwd|access[_-]?token|refresh[_-]?token)\\s*[:=]\\s*(['"])[^'"]{6,}\\2""")
-        val bearer = Regex("""(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{12,}""")
+        val credential = Regex("""(?i)\b(api[_-]?key|client[_-]?secret|secret|password|passwd|access[_-]?token|refresh[_-]?token)\s*[:=]\s*(['"])[^'"]{6,}\2""")
+        val bearer = Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{12,}""")
         val privateKey = Regex("""-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----""")
         files.take(MAX_FILES).forEach { file ->
             file.text.lineSequence().take(MAX_LINES_PER_FILE).forEachIndexed { index, line ->
@@ -25,7 +25,7 @@ object SensitiveDataReviewAnalyzer {
                     else -> null
                 }
                 if (category != null && findings.size < MAX_FINDINGS) {
-                    findings.add("${category} — ${file.path}:${index + 1}; matched value withheld")
+                    findings.add("$category — ${file.path}:${index + 1}; matched value withheld")
                 }
             }
         }
