@@ -1,0 +1,79 @@
+package com.polycarb.techscanai
+
+import org.json.JSONObject
+
+/**
+ * Builds a research-first handoff prompt for ChatGPT from the evidence TechScan collected.
+ * It does not make network calls, infer missing facts, or perform analysis itself.
+ */
+object DeepResearchPromptBuilder {
+    fun build(report: String, evidenceJson: String, observations: String, notes: String): String {
+        val root = try { JSONObject(evidenceJson) } catch (_: Exception) { JSONObject() }
+        val app = root.optJSONObject("app") ?: JSONObject()
+        val inventory = listOf(
+            "App identity and requested permissions",
+            "APK file inventory and SDK/engine fingerprints",
+            "Package metadata, components and signing indicators",
+            "Readable APK assets and text resources",
+            "DEX/native inventories and bounded code-string clues",
+            "DEX class/method and Smali-like structural listings",
+            "Decoded Android binary XML and resources.arsc samples",
+            "Evidence coverage, collection methods and limitations",
+            "Authorized source-project analysis, dependency manifests and cross-references (if supplied)",
+            "Sensitive-data review findings (heuristic only)",
+            "Manual observations, user notes and reviewed screenshot metadata (if supplied)"
+        )
+        return buildString {
+            appendLine("TECHSCAN AI — DEEP RESEARCH / MINI-FORENSIC HANDOFF")
+            appendLine("Mission: turn the supplied evidence into the most detailed, source-backed technical research dossier possible.")
+            appendLine("Target app: ${app.optString("name", "UNKNOWN")} | package: ${app.optString("package", "UNKNOWN")} | version: ${app.optString("version", "UNKNOWN")}")
+            appendLine()
+            appendLine("FIRST: confirm exactly which attached files you can access and read. If the report, JSON, ZIP, screenshot or any appendix is absent/unreadable, list it as MISSING; never pretend to have inspected it.")
+            appendLine("Treat TechScan data as evidence, not as a complete forensic image or a guarantee of truth. Do not claim full source recovery, complete runtime visibility or server-side access.")
+            appendLine()
+            appendLine("[EXPECTED EVIDENCE AREAS]")
+            inventory.forEachIndexed { index, item -> appendLine("${index + 1}. $item") }
+            appendLine()
+            appendLine("[RESEARCH METHOD]")
+            appendLine("1. Build an evidence catalogue. For each material claim, give evidence ID, VERIFIED/PROBABLE/UNKNOWN/ASSUMED status, exact file/APK path and line/entry where available, collection method, timestamp if available, and confidence with rationale.")
+            appendLine("2. Separate direct observations, static indicators, user statements, external public sources and AI hypotheses. Never merge them into one fact.")
+            appendLine("3. Reconstruct the app's purpose, architecture, modules, screens, user journeys, state transitions, data models, assets, dependencies, platform integrations, permissions, monetization clues, network indicators and operational constraints only to the extent supported.")
+            appendLine("4. Identify every small detail that may matter: naming clues, resource keys, layouts, navigation, configuration, strings, file formats, dependency declarations, error messages, accessibility/localization clues, build metadata and version compatibility.")
+            appendLine("5. Research missing context using lawful public sources where browsing is available: official documentation, publisher pages, public repositories, release notes, standards and reputable technical references. Cite exact URLs, publication/update dates and access dates. Label external evidence separately from the supplied app evidence.")
+            appendLine("6. Compare sources and versions. Record contradictions, stale sources, ambiguous matches and confidence changes. Do not infer private APIs, credentials, hidden endpoints or server behaviour.")
+            appendLine("7. For assets, do not assume that inclusion in an APK grants reuse rights. Mark licence/ownership UNKNOWN unless independently verified. Only independently verified Public Domain/CC0 material can enter a reuse-safe list.")
+            appendLine("8. Suggest additional safe, authorized observations or tests that would close the highest-value evidence gaps. Do not bypass authentication, DRM, access controls, private storage or rate limits; do not execute imported code.")
+            appendLine()
+            appendLine("[REQUIRED DELIVERABLES]")
+            appendLine("A. Executive summary with scope and confidence.")
+            appendLine("B. Detailed technical dossier, module by module.")
+            appendLine("C. Evidence ledger with provenance and confidence.")
+            appendLine("D. Architecture map and component/dependency relationship map; clearly mark inferred links.")
+            appendLine("E. Screen/feature/workflow matrix with supported, probable and unknown details.")
+            appendLine("F. Asset catalogue and rights-verification status.")
+            appendLine("G. Security/privacy/reliability/compatibility review findings, clearly separating indicators from confirmed vulnerabilities.")
+            appendLine("H. External research bibliography with exact citations and dates.")
+            appendLine("I. Contradictions, missing evidence and prioritized research questions.")
+            appendLine("J. Safe next-step test plan and a clean-room functional specification based only on approved observations/public requirements.")
+            appendLine()
+            appendLine("[IMPORTANT WORKFLOW]")
+            appendLine("Research first. Do not start coding, cloning or reconstruction in this pass. Finish the dossier, list assumptions separately, and wait for the user's next instruction before implementation.")
+            appendLine("Use Hindi/Hinglish explanations where helpful; preserve exact technical identifiers. Be exhaustive but never invent details.")
+            appendLine()
+            appendLine("[MANUAL OBSERVATIONS]")
+            appendLine(observations.ifBlank { "UNKNOWN — no manual observations supplied." })
+            appendLine()
+            appendLine("[USER NOTES]")
+            appendLine(notes.ifBlank { "None supplied." })
+            appendLine()
+            appendLine("[TECHSCAN REPORT ATTACHMENT]")
+            appendLine("Attach FINAL_CHATGPT_REPORT.txt and evidence.json (or the complete evidence ZIP). The report has ${report.length} characters; it is not embedded in this prompt to avoid duplicate oversized exports.")
+            appendLine()
+            appendLine("[EVIDENCE JSON STATUS]")
+            appendLine("JSON parseable by prompt builder: ${root.length() > 0}")
+            appendLine("Schema version: ${root.optString("schema_version", "UNKNOWN")}")
+            appendLine("Collection timestamp: ${root.optString("collected_at_utc", "UNKNOWN")}")
+            appendLine("Do not interpret the prompt-builder's successful JSON parse as factual validation.")
+        }
+    }
+}
