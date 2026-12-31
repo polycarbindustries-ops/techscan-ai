@@ -94,6 +94,52 @@ class AndroidParserFixtureTest {
         }
     }
 
+    @Test
+    fun skipsOversizedResourceTableWithinDeclaredZipEntryLimit() {
+        val oversized = zipOf("resources.arsc" to ByteArray(8 * 1024 * 1024 + 1))
+        try {
+            val result = AndroidResourceTableAnalyzer.analyze(oversized.absolutePath, emptyList())
+            assertTrue(result.files.isEmpty())
+            assertEquals(1, result.skipped)
+            assertTrue(result.truncated)
+        } finally {
+            oversized.delete()
+        }
+    }
+
+    @Test
+    fun enforcesAggregateResourceTableByteLimitAcrossBaseAndSplits() {
+        val payload = minimalResourceTable(6 * 1024 * 1024)
+        val base = zipOf("resources.arsc" to payload)
+        val splitOne = zipOf("resources.arsc" to payload)
+        val splitTwo = zipOf("resources.arsc" to payload)
+        try {
+            val result = AndroidResourceTableAnalyzer.analyze(
+                base.absolutePath,
+                listOf(splitOne.absolutePath, splitTwo.absolutePath)
+            )
+            assertEquals(3, result.containersInspected)
+            assertEquals(2, result.files.size)
+            assertEquals(1, result.skipped)
+            assertTrue(result.truncated)
+            assertEquals(12 * 1024 * 1024, result.files.sumOf { it.bytes })
+        } finally {
+            base.delete()
+            splitOne.delete()
+            splitTwo.delete()
+        }
+    }
+
+    private fun minimalResourceTable(size: Int): ByteArray {
+        require(size >= 12)
+        return ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putShort(0, 2) // RES_TABLE_TYPE
+            putShort(2, 12) // header size
+            putInt(4, size) // declared table size
+            putInt(8, 0) // package count
+        }.array()
+    }
+
     private fun minimalBinaryXml(): ByteArray {
         // Root XML chunk (8 bytes) + one UTF-8 string-pool chunk (36 bytes).
         val bytes = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
