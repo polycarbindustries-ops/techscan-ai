@@ -31,9 +31,9 @@ object ResearchPackAudit {
                     val entry = zip.nextEntry ?: break
                     entriesSeen++
                     if (entriesSeen > MAX_ARCHIVE_ENTRIES) return result(entriesSeen, 0, listOf("Archive entry count exceeds the " + MAX_ARCHIVE_ENTRIES + "-entry safety limit."))
-                    if (entry.isDirectory) { zip.closeEntry(); continue }
-                    if (!isSafePath(entry.name)) { issues.add("Unsafe archive path rejected: " + entry.name.take(160)); zip.closeEntry(); continue }
-                    if (files.containsKey(entry.name)) { issues.add("Duplicate archive entry: " + entry.name); zip.closeEntry(); continue }
+                    if (entry.isDirectory) return result(entriesSeen, files.size, listOf("Directory entries are not accepted in the evidence bundle."))
+                    if (!isSafePath(entry.name)) return result(entriesSeen, files.size, listOf("Unsafe archive path rejected: " + entry.name.take(160)))
+                    if (files.containsKey(entry.name)) return result(entriesSeen, files.size, listOf("Duplicate archive entry: " + entry.name))
                     val output = ByteArrayOutputStream()
                     val buffer = ByteArray(8192)
                     var entryBytes = 0
@@ -42,13 +42,12 @@ object ResearchPackAudit {
                         if (count < 0) break
                         entryBytes += count
                         totalBytes += count
-                        if (entryBytes > MAX_ENTRY_BYTES) { issues.add("Entry exceeds per-file safety limit: " + entry.name); break }
-                        if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) { issues.add("Archive exceeds total uncompressed safety limit."); break }
+                        if (entryBytes > MAX_ENTRY_BYTES) return result(entriesSeen, files.size, listOf("Entry exceeds per-file safety limit: " + entry.name))
+                        if (totalBytes > MAX_TOTAL_UNCOMPRESSED_BYTES) return result(entriesSeen, files.size, listOf("Archive exceeds total uncompressed safety limit."))
                         output.write(buffer, 0, count)
                     }
-                    if (entryBytes <= MAX_ENTRY_BYTES && totalBytes <= MAX_TOTAL_UNCOMPRESSED_BYTES) files[entry.name] = output.toByteArray()
+                    files[entry.name] = output.toByteArray()
                     zip.closeEntry()
-                    if (issues.any { it.contains("safety limit") }) break
                 }
             }
         } catch (e: Exception) {
