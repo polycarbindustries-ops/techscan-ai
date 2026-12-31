@@ -719,7 +719,6 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             }
         }
         if (selected == null) {
-            Text(appListStatus, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(query, { query = it }, label = { Text("Search installed apps") }, modifier = Modifier.fillMaxWidth())
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 500.dp)) {
                 items(apps.filter { it.label.contains(query, true) || it.packageName.contains(query, true) }) { app ->
