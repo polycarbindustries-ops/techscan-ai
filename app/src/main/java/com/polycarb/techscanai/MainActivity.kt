@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 "cleanroom" -> createDocument.launch("TechScanAI-Clean-Room-Brief.txt")
                 "cleanroom_ai" -> createDocument.launch("TechScanAI-Clean-Room-AI-Prompt.txt")
                 "research_pack_audit" -> createDocument.launch("TechScanAI-Research-Pack-Integrity-Audit.txt")
+                "dossier" -> createDocument.launch("TechScanAI-Single-File-Reconstruction-Dossier.txt")
                 else -> createDocument.launch("TechScanAI-report.txt")
             }
         }, onExportZip = { bytes ->
