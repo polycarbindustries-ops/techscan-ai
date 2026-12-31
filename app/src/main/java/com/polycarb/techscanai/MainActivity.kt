@@ -296,35 +296,48 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val entries = mutableListOf<String>()
         val fingerprints = mutableListOf<String>()
         val architecture = mutableListOf<String>()
-        try {
-            if (app.apkPath.isNotBlank()) ZipFile(app.apkPath).use { zip ->
-                val e = zip.entries()
-                while (e.hasMoreElements()) {
-                    val name = e.nextElement().name
-                    if (name.startsWith("assets/") || name.startsWith("res/") ||
-                        name.endsWith(".so") || name.endsWith(".dex") ||
-                        name.endsWith(".png") || name.endsWith(".webp") ||
-                        name.endsWith(".jpg") || name.endsWith(".ogg") ||
-                        name.endsWith(".mp3") || name.endsWith(".ttf") ||
-                        name.endsWith(".otf")) entries.add(name)
-                    val lower = name.lowercase()
-                    when {
-                        "assets/capacitor.config.json" in lower -> architecture.add("Capacitor config: $name")
-                        "capacitor.plugins.json" in lower -> architecture.add("Capacitor plugin registry: $name")
-                        "cordova.js" in lower || "cordova_plugins.js" in lower -> architecture.add("Cordova bridge: $name")
-                        "assets/public/index.html" in lower -> architecture.add("Packaged web entry: $name")
-                        "unity" in lower -> fingerprints.add("Unity indicator: $name")
-                        "godot" in lower -> fingerprints.add("Godot indicator: $name")
-                        "unreal" in lower || "ue4" in lower -> fingerprints.add("Unreal indicator: $name")
-                        "cocos" in lower -> fingerprints.add("Cocos indicator: $name")
-                        "libflutter" in lower -> fingerprints.add("Flutter indicator: $name")
-                        "photon" in lower -> fingerprints.add("Photon SDK indicator: $name")
-                        "firebase" in lower -> fingerprints.add("Firebase indicator: $name")
-                        "admob" in lower || "play-services-ads" in lower -> fingerprints.add("Ads SDK indicator: $name")
+        var inventorySkipped = 0
+        var inventoryTruncated = 0
+        var inventoryContainers = 0
+        val inventoryLimitPerContainer = 10_000
+        val apkContainers = listOf("base" to app.apkPath) + app.splitApkPaths.mapIndexed { index, path -> "split-${index + 1}" to path }
+        apkContainers.forEach { (role, apkPath) ->
+            if (apkPath.isBlank()) { inventorySkipped++; return@forEach }
+            try {
+                ZipFile(apkPath).use { zip ->
+                    inventoryContainers++
+                    val e = zip.entries()
+                    var inspected = 0
+                    while (e.hasMoreElements() && inspected < inventoryLimitPerContainer) {
+                        val name = e.nextElement().name
+                        inspected++
+                        val located = "$role:$name"
+                        if (name.startsWith("assets/") || name.startsWith("res/") ||
+                            name.endsWith(".so") || name.endsWith(".dex") ||
+                            name.endsWith(".png") || name.endsWith(".webp") ||
+                            name.endsWith(".jpg") || name.endsWith(".ogg") ||
+                            name.endsWith(".mp3") || name.endsWith(".ttf") ||
+                            name.endsWith(".otf")) entries.add(located)
+                        val lower = name.lowercase()
+                        when {
+                            "assets/capacitor.config.json" in lower -> architecture.add("$role: Capacitor config: $name")
+                            "capacitor.plugins.json" in lower -> architecture.add("$role: Capacitor plugin registry: $name")
+                            "cordova.js" in lower || "cordova_plugins.js" in lower -> architecture.add("$role: Cordova bridge: $name")
+                            "assets/public/index.html" in lower -> architecture.add("$role: Packaged web entry: $name")
+                            "unity" in lower -> fingerprints.add("$role: Unity indicator: $name")
+                            "godot" in lower -> fingerprints.add("$role: Godot indicator: $name")
+                            "unreal" in lower || "ue4" in lower -> fingerprints.add("$role: Unreal indicator: $name")
+                            "cocos" in lower -> fingerprints.add("$role: Cocos indicator: $name")
+                            "libflutter" in lower -> fingerprints.add("$role: Flutter indicator: $name")
+                            "photon" in lower -> fingerprints.add("$role: Photon SDK indicator: $name")
+                            "firebase" in lower -> fingerprints.add("$role: Firebase SDK indicator: $name")
+                            "admob" in lower || "play-services-ads" in lower -> fingerprints.add("$role: Ads SDK indicator: $name")
+                        }
                     }
+                    if (e.hasMoreElements()) inventoryTruncated++
                 }
-            }
-        } catch (e: Exception) { entries.add("APK inventory unavailable: ${e.message}") }
+            } catch (_: Exception) { inventorySkipped++ }
+        }
 
         val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
@@ -412,7 +425,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("Verified: $verifiedEvidenceCount | Probable: $probableEvidenceCount | Unknown: $unknownEvidenceCount")
             appendLine("Analyzer outputs (counts are observed results; zero does not mean failure):")
             appendLine("Package metadata: ${formatCount(packageMetadataAnalysis.components.size)} components, ${formatCount(packageMetadataAnalysis.permissions.size)} permissions — COMPLETED")
-            appendLine("Selected APK entries (filtered file types): ${formatCount(entries.distinct().size)} — ${if (entries.any { it.startsWith("APK inventory unavailable:") }) "PARTIAL" else "COMPLETED"}")
+            appendLine("Selected APK entries (filtered file types): ${formatCount(entries.distinct().size)} across ${formatCount(inventoryContainers)} containers; ${formatCount(inventorySkipped)} skipped, ${formatCount(inventoryTruncated)} truncated — ${if (inventorySkipped > 0 || inventoryTruncated > 0) "PARTIAL" else "COMPLETED"}")
             appendLine("Readable APK assets: ${formatCount(readableAssetAnalysis.files.size)} files, ${formatCount(readableAssetAnalysis.skipped)} skipped — COMPLETED")
             appendLine("DEX/native inventory: ${formatCount(binaryInventory.dexCount)} DEX, ${formatCount(binaryInventory.nativeCount)} native libraries, ${formatCount(binaryInventory.skipped)} skipped — COMPLETED")
             appendLine("DEX listing: ${formatCount(dexDisassembly.classesRead)} classes, ${formatCount(dexDisassembly.methodsRead)} methods, ${formatCount(dexDisassembly.instructionsRead)} instructions, ${formatCount(dexDisassembly.skipped)} skipped — COMPLETED")
@@ -424,7 +437,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         }.trim()
         val researchStages = listOf(
             ResearchStage("Package metadata", if (p != null) "COMPLETED" else "UNKNOWN", packageMetadataAnalysis.components.size + packageMetadataAnalysis.permissions.size, detail = "Installed package metadata; declarations do not prove runtime use."),
-            ResearchStage("Filtered APK ZIP inventory", if (entries.any { it.startsWith("APK inventory unavailable:") }) "PARTIAL" else "COMPLETED", entries.distinct().size, detail = "Only selected entry types are counted; not the full archive."),
+            ResearchStage("Filtered APK ZIP inventory", if (inventorySkipped > 0 || inventoryTruncated > 0) "PARTIAL" else "COMPLETED", entries.distinct().size, inventorySkipped + inventoryTruncated, "Selected entry types only; bounded to $inventoryLimitPerContainer entries per APK across base and split APKs."),
             ResearchStage("Readable APK text assets", if (readableAssetAnalysis.skipped > 0 || readableAssetAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", readableAssetAnalysis.files.size, readableAssetAnalysis.skipped, "Bounded text extraction."),
             ResearchStage("DEX and native inventory", if (binaryInventory.skipped > 0) "PARTIAL" else "COMPLETED", binaryInventory.dexCount + binaryInventory.nativeCount, binaryInventory.skipped, "Inventory is not source recovery."),
             ResearchStage("DEX structure listing", if (dexDisassembly.skipped > 0 || dexDisassembly.truncated > 0) "PARTIAL" else "COMPLETED", dexDisassembly.classesRead + dexDisassembly.methodsRead, dexDisassembly.skipped, "Bounded metadata/opcode listing."),
