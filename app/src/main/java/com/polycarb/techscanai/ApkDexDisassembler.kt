@@ -26,6 +26,7 @@ object ApkDexDisassembler {
     private const val MAX_TOTAL_DEX_BYTES = 48 * 1024 * 1024
     private const val MAX_CLASSES = 1200
     private const val MAX_METHODS = 6000
+    private const val MAX_FIELDS = 20000
     private const val MAX_INSTRUCTIONS = 60000
     private const val MAX_INSTRUCTIONS_PER_METHOD = 100
 
@@ -33,6 +34,7 @@ object ApkDexDisassembler {
         var dexFiles = 0
         var classes = 0
         var methods = 0
+        var fields = 0
         var instructions = 0
         var skipped = 0
         var totalBytes = 0
@@ -43,7 +45,7 @@ object ApkDexDisassembler {
         val inputs = listOf("base" to baseApk) + splitApks.mapIndexed { index, path -> "split-${index + 1}" to path }
 
         for ((role, apkPath) in inputs) {
-            if (classes >= MAX_CLASSES || methods >= MAX_METHODS || instructions >= MAX_INSTRUCTIONS ||
+            if (classes >= MAX_CLASSES || methods >= MAX_METHODS || fields >= MAX_FIELDS || instructions >= MAX_INSTRUCTIONS ||
                 totalBytes >= MAX_TOTAL_DEX_BYTES) {
                 truncated = true
                 break
@@ -54,7 +56,7 @@ object ApkDexDisassembler {
                     while (entries.hasMoreElements()) {
                         val entry = entries.nextElement()
                         if (entry.isDirectory || !entry.name.matches(Regex(""".*classes(\d*)\.dex"""))) continue
-                        if (classes >= MAX_CLASSES || methods >= MAX_METHODS || instructions >= MAX_INSTRUCTIONS ||
+                        if (classes >= MAX_CLASSES || methods >= MAX_METHODS || fields >= MAX_FIELDS || instructions >= MAX_INSTRUCTIONS ||
                             totalBytes >= MAX_TOTAL_DEX_BYTES) {
                             truncated = true
                             break
@@ -86,8 +88,11 @@ object ApkDexDisassembler {
                                 report.appendLine(".class ${flags(classDef.accessFlags)} ${classDef.type}")
                                 report.appendLine(".super ${classDef.superclass ?: "L<none>;"}")
                                 classDef.interfaces.forEach { report.appendLine(".implements $it") }
-                                classDef.fields.take(250).forEach { field ->
-                                    report.appendLine(".field ${flags(field.accessFlags)} ${field.name}:${field.type}")
+                                classDef.fields.forEach { field ->
+                                    if (fields >= MAX_FIELDS) { truncated = true } else {
+                                        report.appendLine(".field ${flags(field.accessFlags)} ${field.name}:${field.type}")
+                                        fields++
+                                    }
                                 }
                                 for (method in classDef.methods) {
                                     if (methods >= MAX_METHODS || instructions >= MAX_INSTRUCTIONS) {
@@ -139,15 +144,23 @@ object ApkDexDisassembler {
 
         report.appendLine()
         report.appendLine("[DEX DISASSEMBLY SUMMARY]")
-        report.appendLine("DEX parsed=$dexFiles; classes listed=$classes; methods listed=$methods; instructions listed=$instructions; skipped=$skipped; bytes parsed=$totalBytes")
-        report.appendLine("Bounds: $MAX_DEX_BYTES bytes/DEX, $MAX_TOTAL_DEX_BYTES total DEX bytes, $MAX_CLASSES classes, $MAX_METHODS methods, $MAX_INSTRUCTIONS instructions, $MAX_INSTRUCTIONS_PER_METHOD instructions/method.")
+        report.appendLine("DEX parsed=$dexFiles; classes listed=$classes; fields listed=$fields; methods listed=$methods; instructions listed=$instructions; skipped=$skipped; bytes parsed=$totalBytes")
+        report.appendLine("Bounds: $MAX_DEX_BYTES bytes/DEX, $MAX_TOTAL_DEX_BYTES total DEX bytes, $MAX_CLASSES classes, $MAX_FIELDS fields, $MAX_METHODS methods, $MAX_INSTRUCTIONS instructions, $MAX_INSTRUCTIONS_PER_METHOD instructions/method.")
         report.appendLine("LIMITS: Smali-like opcode listings and descriptors are reconstructed from DEX metadata. They are not original source, comments, variable names, exact control-flow diagrams, or proof of runtime behavior. Obfuscation, reflection, dynamic loading and native code can hide behavior. Output is bounded and may be truncated. No code is executed.")
         return DexDisassemblyResult(dexFiles, classes, methods, instructions, skipped, truncated, report.toString())
     }
 
     private fun safeReference(instruction: ReferenceInstruction): String =
-        try { ReferenceUtil.getReferenceString(instruction.reference).take(240) }
-        catch (_: Exception) { "<reference-unavailable>" }
+        try {
+            var value = ReferenceUtil.getReferenceString(instruction.reference)
+            value = Regex("""(?i)([?&](?:token|key|secret|password|auth)=)[^&\\s]+""")
+                .replace(value) { it.groupValues[1] + "[REDACTED]" }
+            value = Regex("""(?i)(bearer\\s+)[A-Za-z0-9._~-]{12,}""")
+                .replace(value) { it.groupValues[1] + "[REDACTED]" }
+            value = Regex("""(?i)(api[_-]?key|client[_-]?secret|password|passwd|access[_-]?token|refresh[_-]?token|private[_-]?key)(\\s*[:=]\\s*)[A-Za-z0-9._~+/-]{8,}""")
+                .replace(value) { it.groupValues[1] + it.groupValues[2] + "[REDACTED]" }
+            value.take(240)
+        } catch (_: Exception) { "<reference-unavailable>" }
 
     private fun flags(value: Int): String {
         val names = listOf(
