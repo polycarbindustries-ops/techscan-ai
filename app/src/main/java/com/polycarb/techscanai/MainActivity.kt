@@ -166,7 +166,12 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
     fun scan(app: InstalledApp) {
         val p = try {
             @Suppress("DEPRECATION")
-            pm.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+            pm.getPackageInfo(
+                app.packageName,
+                PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
+                    PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
+                    PackageManager.GET_PROVIDERS
+            )
         } catch (_: Exception) { null }
         val entries = mutableListOf<String>()
         val fingerprints = mutableListOf<String>()
@@ -202,6 +207,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit) {
         } catch (e: Exception) { entries.add("APK inventory unavailable: ${e.message}") }
 
         val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath)
+        val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val permissions = p?.requestedPermissions?.joinToString("\n") { "• $it" } ?: "Not accessible"
         val architectureLines = architecture.distinct().joinToString("\n").ifBlank { "No specific hybrid framework indicators detected." }
         val permissionCaution = if (app.permissions.contains("android.permission.RECORD_AUDIO")) "Microphone permission requested: VERIFIED. Actual use and activation timing are UNKNOWN; voice-chat purpose is only a hypothesis." else "No RECORD_AUDIO permission listed."
@@ -232,6 +238,9 @@ $engineLines
 [APK CONTENT INVENTORY — VERIFIED FILENAMES]
 $assetLines
 
+[ANDROID PACKAGE METADATA — COMPONENTS / SIGNING / GRANT STATUS]
+${packageMetadataAnalysis.report}
+
 [CODE EVIDENCE — LIMITATION]
 [READABLE APK ASSETS — DETAILED STATIC ANALYSIS]
 ${readableAssetAnalysis.report}
@@ -253,6 +262,11 @@ Runtime behavior, private app data, server-side logic, complete source, exact ga
             .put("architecture_indicators", JSONArray(architecture.distinct()))
             .put("sdk_fingerprints", JSONArray(fingerprints.distinct()))
             .put("apk_inventory", JSONArray(entries.distinct()))
+            .put("package_metadata", JSONObject()
+                .put("components", JSONArray(packageMetadataAnalysis.components))
+                .put("permissions", JSONArray(packageMetadataAnalysis.permissions))
+                .put("signing", JSONArray(packageMetadataAnalysis.signing))
+                .put("report", packageMetadataAnalysis.report))
             .put("readable_asset_analysis", JSONObject()
                 .put("files", JSONArray(readableAssetAnalysis.files.map { file -> JSONObject()
                     .put("path", file.path).put("bytes", file.bytes).put("sha256", file.sha256)
