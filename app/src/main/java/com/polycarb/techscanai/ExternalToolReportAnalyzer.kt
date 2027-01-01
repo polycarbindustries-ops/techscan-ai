@@ -165,6 +165,8 @@ object ExternalToolReportAnalyzer {
         }
         if (records.isEmpty()) records += record(input.name, "ZIP", "UNKNOWN", "UNSUPPORTED_FORMAT",
             input.bytes, importedAtUtc, count, "No supported TXT, CSV or JSON report entries found.", "")
+        records.add(0, record(input.name, "ZIP", "UNKNOWN", "IMPORTED_UNVERIFIED",
+            input.bytes, importedAtUtc, count, "Container archive SHA-256 recorded; extracted entries are listed separately. Archive origin and claims remain unverified.", ""))
         return records to skipped
     }
 
