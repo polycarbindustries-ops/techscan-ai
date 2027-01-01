@@ -57,7 +57,7 @@ object DexCallReferenceAnalyzer {
                     val entries = zip.entries()
                     while (entries.hasMoreElements()) {
                         val entry = entries.nextElement()
-                        if (entry.isDirectory || !entry.name.matches(Regex(""".*classes(\\d*)\\.dex"""))) continue
+                        if (entry.isDirectory || !entry.name.matches(Regex(""".*classes(\d*)\.dex"""))) continue
                         if (methods >= MAX_METHODS || edges.size >= MAX_EDGES || totalBytes >= MAX_TOTAL_DEX_BYTES) {
                             truncated = true
                             break
