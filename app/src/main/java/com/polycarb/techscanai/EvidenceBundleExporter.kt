@@ -89,7 +89,7 @@ object EvidenceBundleExporter {
             .put("screenshots", JSONArray((listOfNotNull(screenshot) + extraScreenshots).map { shot -> JSONObject()
                 .put("original_name", shot.fileName).put("mime_type", shot.mimeType).put("bytes", shot.bytes.size)
                 .put("sha256", sha256(shot.bytes)).put("added_at_utc", shot.addedAtUtc)
-                .put("interpretation", "Image bytes only; OCR and visual interpretation are not performed.") }))
+                .put("interpretation", "User-selected screenshot or sampled video-frame bytes; OCR may be included when completed locally, but semantic visual interpretation is not performed.") }))
             .put("screenshot", screenshot?.let {
                 JSONObject()
                     .put("included", true)
@@ -99,7 +99,7 @@ object EvidenceBundleExporter {
                     .put("bytes", it.bytes.size)
                     .put("sha256", sha256(it.bytes))
                     .put("added_at_utc", it.addedAtUtc)
-                    .put("interpretation", "Image bytes are included as user-selected evidence; TechScan AI does not interpret image contents.")
+                    .put("interpretation", "Image bytes are included as user-selected evidence; local OCR may be included, but TechScan AI does not perform semantic visual interpretation.")
             } ?: JSONObject().put("included", false).put("reason", "No screenshot was explicitly imported."))
             .put("limitations", JSONArray(listOf(
                 "Evidence coverage is not a measure of complete source-code recovery.",
