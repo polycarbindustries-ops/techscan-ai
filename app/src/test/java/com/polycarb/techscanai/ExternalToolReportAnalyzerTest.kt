@@ -68,7 +68,9 @@ class ExternalToolReportAnalyzerTest {
         }
         val result = ExternalToolReportAnalyzer.importFiles(
             listOf(ExternalToolInput("many.zip", "application/zip", out.toByteArray())), "now")
-        assertTrue(result.records.size <= ExternalToolReportAnalyzer.MAX_ZIP_ENTRIES)
+        // One additional record represents the ZIP container itself; entry records remain capped.
+        assertTrue(result.records.size <= ExternalToolReportAnalyzer.MAX_ZIP_ENTRIES + 1)
+        assertTrue(result.records.count { it.fileName != "many.zip" } <= ExternalToolReportAnalyzer.MAX_ZIP_ENTRIES)
         assertTrue(result.skipped > 0)
     }
 
