@@ -39,3 +39,11 @@ class VisualWorkflowEvidenceAnalyzerTest {
         assertTrue(result.json.getBoolean("truncated"))
     }
 }
+    @Test fun usesOnlyExplicitDestinationScreenAsUserReported() {
+        val item = GameplayObservation(1, "Home", "Tap Play", "Game opens", "Game shown", "home.png", "Home and navigation", "Game")
+        val result = VisualWorkflowEvidenceAnalyzer.analyze(listOf(item), emptyList())
+        val transition = result.json.getJSONArray("transitions").getJSONObject(0)
+        assertEquals("Game", transition.getString("destination_screen"))
+        assertEquals("USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED", transition.getString("destination_status"))
+    }
+
