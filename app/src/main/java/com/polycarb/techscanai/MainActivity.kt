@@ -134,6 +134,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var notes by remember { mutableStateOf("") }
     var observations by remember { mutableStateOf("") }
     var mechanicsNotes by remember { mutableStateOf("") }
+    var progressionNotes by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Select an app to scan.") }
     var appListStatus by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
     var sourceReport by remember { mutableStateOf("") }
@@ -595,6 +596,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         )
         val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt, universalProfile.primaryCategory)
         val mechanicsEvidence = GameMechanicsEvidenceAnalyzer.analyze(mechanicsNotes, collectedAt)
+        val progressionEvidence = GameProgressionEvidenceAnalyzer.analyze(progressionNotes, collectedAt)
         val visualWorkflowEvidence = VisualWorkflowEvidenceAnalyzer.analyze(gameplayEvidence.observations, (listOfNotNull(screenshotEvidence) + screenshotEvidenceList).distinctBy { it.sha256 }, collectedAt)
         ledgerEntries.addAll(gameplayEvidence.ledgerEntries)
         externalToolImport.records.forEachIndexed { index, item ->
@@ -805,6 +807,9 @@ ${gameplayEvidence.report}
 [EXPLICIT GAME MECHANICS & RULE EVIDENCE]
 ${mechanicsEvidence.report}
 
+[GAME PROGRESSION & RESOURCE ECONOMY EVIDENCE]
+${progressionEvidence.report}
+
 [UNIVERSAL APP & GAME INTELLIGENCE PROFILE]
 ${universalProfile.report}
 
@@ -940,6 +945,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("manual_observations", observations)
             .put("gameplay_evidence_analysis", gameplayEvidence.json)
             .put("game_mechanics_evidence", mechanicsEvidence.json)
+            .put("game_progression_evidence", progressionEvidence.json)
             .put("visual_workflow_evidence", visualWorkflowEvidence.json)
             .put("user_notes", notes)
             .put("screenshot_evidence", screenshotEvidence?.let { shot -> JSONObject()
@@ -1133,6 +1139,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             Text("Structured format (one per line): screen | action | expected result | observed result | screenshot/file reference. Example: Board | Dice roll | Dice shows a number | Dice showed 6 | screen-01.png. The analyzer marks these as user-reported, not independently verified.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(mechanicsNotes, { mechanicsNotes = it }, label = { Text("Game mechanics: triggers, conditions and effects") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            OutlinedTextField(progressionNotes, { progressionNotes = it }, label = { Text("Game progression: levels, XP, rewards, resources and unlocks") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            Text("One per line: category | item/level/resource | trigger/requirement | change/outcome | evidence reference. Categories: LEVEL, XP, CURRENCY, RESOURCE, REWARD, COST, UNLOCK, UPGRADE, INVENTORY, QUEST, RANK, ENERGY, CHECKPOINT, ACHIEVEMENT, OTHER. Entries remain user-reported.", style = MaterialTheme.typography.bodySmall)
             Text("One per line: mechanic | trigger | conditions | effect/result | evidence reference. Example: Token capture | token lands on opponent | opponent not safe | token returns to base | screen-12.png. Entries remain user-reported, not independently verified.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             Card(
