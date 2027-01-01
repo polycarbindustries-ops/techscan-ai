@@ -597,6 +597,33 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                 "This verifies the inspected library bytes and parsed metadata only; it does not prove the library loads, executes, or implements a particular game feature. No native disassembly or execution was performed."
             )
         }
+        var elfDetailRecords = 0
+        elfAnalysis.libraries.forEachIndexed { libraryIndex, lib ->
+            lib.dependencies.forEachIndexed { dependencyIndex, dependency ->
+                if (elfDetailRecords < 300) {
+                    addLedger(
+                        "ELF-DEP-${elfDetailRecords + 1}", "Native library dependencies",
+                        "ELF dynamic dependency metadata: ${dependency} in ${lib.path} (${lib.machine}).",
+                        "VERIFIED", "Installed APK ELF dynamic section", "${lib.apkRole}:${lib.path}",
+                        "Bounded read-only ELF DT_NEEDED / DT_SONAME string extraction", "HIGH",
+                        "This records a dependency name encoded in the ELF dynamic section; it does not prove the dependency is packaged, resolved, loaded, or used at runtime."
+                    )
+                    elfDetailRecords++
+                }
+            }
+            lib.symbols.forEachIndexed { symbolIndex, symbol ->
+                if (elfDetailRecords < 300) {
+                    addLedger(
+                        "ELF-SYM-${elfDetailRecords + 1}", "Native library symbols",
+                        "ELF symbol-table entry: ${symbol} in ${lib.path} (${lib.machine}).",
+                        "VERIFIED", "Installed APK ELF symbol table", "${lib.apkRole}:${lib.path}",
+                        "Bounded read-only ELF SYMTAB/DYNSYM name and binding/type extraction", "HIGH",
+                        "Symbol presence identifies a name and declared symbol type/binding only; it does not reveal function implementation, prove execution, or establish a game feature. Stripped binaries may omit symbols."
+                    )
+                    elfDetailRecords++
+                }
+            }
+        }
         if (elfAnalysis.libraries.isEmpty()) {
             addLedger(
                 "ELF-UNKNOWN", "DEX and native code clues",
