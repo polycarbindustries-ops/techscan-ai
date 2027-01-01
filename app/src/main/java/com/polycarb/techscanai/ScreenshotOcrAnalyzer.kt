@@ -53,24 +53,12 @@ object ScreenshotOcrAnalyzer {
                 val input = InputImage.fromBitmap(bitmap, 0)
                 val latin = latinRecognizer.process(input).await()
                 val devanagari = devanagariRecognizer.process(input).await()
-                val latinText = latin.text.trim()
-                val devanagariText = devanagari.text.trim()
-                val sections = buildList {
-                    if (latinText.isNotBlank()) add("[LATIN OCR]\\n$latinText")
-                    if (devanagariText.isNotBlank()) add("[DEVANAGARI OCR]\\n$devanagariText")
-                }
-                val raw = sections.joinToString("\\n\\n").take(MAX_TEXT_CHARS)
-                val safe = redactLikelyPersonalData(raw)
+                val formatted = OcrTextFormatter.format(latin.text, devanagari.text, MAX_TEXT_CHARS)
+                val safe = redactLikelyPersonalData(formatted.text)
                 val lines = latin.textBlocks.sumOf { block -> block.lines.size } +
                     devanagari.textBlocks.sumOf { block -> block.lines.size }
-                val status = when {
-                    latinText.isNotBlank() && devanagariText.isNotBlank() -> "COMPLETED_LATIN_AND_DEVANAGARI_TEXT_DETECTED"
-                    latinText.isNotBlank() -> "COMPLETED_LATIN_TEXT_DETECTED"
-                    devanagariText.isNotBlank() -> "COMPLETED_DEVANAGARI_TEXT_DETECTED"
-                    else -> "COMPLETED_NO_TEXT_DETECTED"
-                }
                 ScreenshotOcrResult(
-                    status = status,
+                    status = formatted.status,
                     text = safe,
                     lineCount = lines,
                     detail = "On-device ML Kit Latin and Devanagari OCR; image downsampled when required. Results from both recognizers are separately labelled; review for accuracy and private information."
