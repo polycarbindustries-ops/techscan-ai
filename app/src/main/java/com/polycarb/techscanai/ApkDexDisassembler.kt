@@ -88,9 +88,12 @@ object ApkDexDisassembler {
                                 report.appendLine(".class ${flags(classDef.accessFlags)} ${classDef.type}")
                                 report.appendLine(".super ${classDef.superclass ?: "L<none>;"}")
                                 classDef.interfaces.forEach { report.appendLine(".implements $it") }
+                                classDef.sourceFile?.let { report.appendLine(".source \"" + safeText(it, 160) + "\"") }
+                                appendAnnotations(report, "class", classDef.annotations)
                                 classDef.fields.forEach { field ->
                                     if (fields >= MAX_FIELDS) { truncated = true } else {
                                         report.appendLine(".field ${flags(field.accessFlags)} ${field.name}:${field.type}")
+                                        appendAnnotations(report, "field " + field.name, field.annotations)
                                         fields++
                                     }
                                 }
@@ -103,10 +106,22 @@ object ApkDexDisassembler {
                                     val params = method.parameterTypes.joinToString("") { it.toString() }
                                     report.appendLine()
                                     report.appendLine(".method ${flags(method.accessFlags)} ${method.name}($params)${method.returnType}")
+                                    method.parameters.forEachIndexed { index, parameter ->
+                                        val parameterName = parameter.name?.let { safeText(it, 100) } ?: "<unnamed>"
+                                        report.appendLine("    .param[" + index + "] " + parameterName + ":" + parameter.type)
+                                        appendAnnotations(report, "parameter[" + index + "]", parameter.annotations, "    ")
+                                    }
+                                    appendAnnotations(report, "method " + method.name, method.annotations)
                                     val impl = method.implementation
                                     if (impl == null) {
                                         report.appendLine("    # no code body (abstract/native/extern)")
                                     } else {
+                                        impl.tryBlocks.forEach { block ->
+                                            report.appendLine("    .try start=" + block.startCodeAddress + " length=" + block.codeUnitCount)
+                                            block.exceptionHandlers.forEach { handler ->
+                                                report.appendLine("        .catch " + (handler.exceptionType ?: "Ljava/lang/Throwable;") + " -> " + handler.handlerCodeAddress)
+                                            }
+                                        }
                                         var offset = 0
                                         var methodCount = 0
                                         for (instruction in impl.instructions) {
@@ -149,6 +164,16 @@ object ApkDexDisassembler {
         report.appendLine("LIMITS: Smali-like opcode listings and descriptors are reconstructed from DEX metadata. They are not original source, comments, variable names, exact control-flow diagrams, or proof of runtime behavior. Obfuscation, reflection, dynamic loading and native code can hide behavior. Output is bounded and may be truncated. No code is executed.")
         return DexDisassemblyResult(dexFiles, classes, methods, instructions, skipped, truncated, report.toString())
     }
+
+    private fun appendAnnotations(report: StringBuilder, owner: String, annotations: Set<org.jf.dexlib2.iface.Annotation>, indent: String = "") {
+        annotations.sortedBy { it.type }.forEach { annotation ->
+            // Encoded values are omitted because they may contain secrets or large blobs.
+            report.appendLine(indent + ".annotation " + annotation.visibility + " " + annotation.type + " // owner=" + owner)
+        }
+    }
+
+    private fun safeText(value: String, maxLength: Int): String =
+        value.replace(Regex("[\\r\\n\\t]"), " ").take(maxLength)
 
     private fun safeReference(instruction: ReferenceInstruction): String =
         try {
