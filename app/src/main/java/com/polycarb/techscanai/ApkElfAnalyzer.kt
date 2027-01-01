@@ -18,6 +18,7 @@ data class ElfLibraryEvidence(
     val sectionHeaders: Int,
     val sections: List<String>,
     val symbols: List<String>,
+    val dependencies: List<String>,
     val status: String
 )
 
@@ -92,6 +93,8 @@ object ApkElfAnalyzer {
                 lib.sections.forEach { appendLine("  $it") }
                 appendLine("SYMBOLS (bounded names only; imports/exports are not runtime call proof):")
                 lib.symbols.forEach { appendLine("  $it") }
+                appendLine("DYNAMIC DEPENDENCIES / SONAME:")
+                lib.dependencies.forEach { appendLine("  $it") }
             }
             appendLine()
             appendLine("LIMITS: ELF headers, section metadata and bounded symbol names only. No native disassembly, decompilation, execution, dynamic loading, relocation, control-flow or call graph is performed. Stripped binaries may contain few/no useful symbols. Symbol presence does not prove execution.")
@@ -147,7 +150,24 @@ object ApkElfAnalyzer {
             "$label | type=${sec.type} | offset=0x${sec.offset.toString(16)} | size=${sec.size}"
         }
         val symbolLines = mutableListOf<String>()
+        val dependencyNames = linkedSetOf<String>()
         sections.forEachIndexed { index, sec ->
+            if (sec.type == 6L && sec.link >= 0 && sec.link < sections.size.toLong() && sec.entrySize > 0 &&
+                range(sec.offset, sec.size, bytes.size)) {
+                val str = sections[sec.link.toInt()]
+                if (range(str.offset, str.size, bytes.size)) {
+                    val dynCount = minOf(256L, sec.size / sec.entrySize).toInt()
+                    repeat(dynCount) { n ->
+                        val o = (sec.offset + n.toLong() * sec.entrySize).toInt()
+                        val tag = if (is64) u64(o) else u32(o)
+                        val value = if (is64) u64(o + 8) else u32(o + 4)
+                        if (tag == 1L || tag == 14L) {
+                            val name = readCString(bytes, str.offset + value, str.size)
+                            if (name.isNotBlank()) dependencyNames += (if (tag == 14L) "SONAME=" else "NEEDED=") + name
+                        }
+                    }
+                }
+            }
             if (sec.type != 2L && sec.type != 11L) return@forEachIndexed // SYMTAB / DYNSYM
             if (sec.link < 0 || sec.link >= sections.size.toLong() || sec.entrySize <= 0) return@forEachIndexed
             val str = sections[sec.link.toInt()]
@@ -167,12 +187,12 @@ object ApkElfAnalyzer {
         }
         return ElfLibraryEvidence(role, path, bytes.size, sha(bytes), if (is64) "ELF64" else "ELF32",
             if (data == 1) "LITTLE_ENDIAN" else "BIG_ENDIAN", machine, "0x${entry.toString(16)}", phnum, shnum,
-            sectionLines, symbolLines, "PARSED")
+            sectionLines, symbolLines, dependencyNames.toList(), "PARSED")
     }
 
     private fun basic(role: String, path: String, bytes: ByteArray, cls: Int, data: Int, machine: String, entry: Long, ph: Int, sh: Int, status: String) =
         ElfLibraryEvidence(role, path, bytes.size, sha(bytes), if (cls == 2) "ELF64" else "ELF32",
-            if (data == 1) "LITTLE_ENDIAN" else "BIG_ENDIAN", machine, "0x${entry.toString(16)}", ph, sh, emptyList(), emptyList(), status)
+            if (data == 1) "LITTLE_ENDIAN" else "BIG_ENDIAN", machine, "0x${entry.toString(16)}", ph, sh, emptyList(), emptyList(), emptyList(), status)
 
     private fun range(offset: Long, size: Long, total: Int): Boolean =
         offset >= 0 && size >= 0 && offset <= total.toLong() && size <= total.toLong() - offset
