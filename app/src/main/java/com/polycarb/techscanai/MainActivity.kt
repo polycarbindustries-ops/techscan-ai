@@ -458,6 +458,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         } else {
             addLedger("UNITY-UNKNOWN", "Engine and framework indicators", "No recognized Unity package paths were found within the bounded inspection.", "UNKNOWN", "Installed APK ZIP containers", "Unity package structure fingerprint", "Bounded ZIP path fingerprint", "NOT_RATED", "This does not prove Unity is absent.")
         }
+        val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt)
+        ledgerEntries.addAll(gameplayEvidence.ledgerEntries)
         val ledger = EvidenceLedgerBuilder.build(ledgerEntries)
         val verifiedEvidenceCount = ledger.entries.count { it.label == "VERIFIED" }
         val probableEvidenceCount = ledger.entries.count { it.label == "PROBABLE" }
@@ -641,6 +643,9 @@ This scan does not recover original source code or proprietary algorithms from A
 [MANUAL OBSERVATIONS]
 $observations
 
+[STRUCTURED GAMEPLAY EVIDENCE ANALYSIS]
+${gameplayEvidence.report}
+
 [USER NOTES]
 $notes
 
@@ -658,7 +663,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         if (assetCollection != null) report += "\n\n" + assetCollection!!.report
         val evidence = JSONObject().put("schema_version", "1.6")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "research completeness and evidence quality audit")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "research completeness and evidence quality audit")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -762,7 +767,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("clean_room_brief", cleanRoomBrief)
             .put("smart_asset_collection_report", assetCollection?.report ?: JSONObject.NULL)
             .put("authorized_source_analysis", sourceReport)
-            .put("manual_observations", observations).put("user_notes", notes)
+            .put("manual_observations", observations)
+            .put("gameplay_evidence_analysis", gameplayEvidence.json)
+            .put("user_notes", notes)
             .put("screenshot_evidence", screenshotEvidence?.let { shot -> JSONObject()
                 .put("file_name", shot.fileName).put("mime_type", shot.mimeType)
                 .put("bytes", shot.bytes.size).put("sha256", shot.sha256)
@@ -934,7 +941,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-            Text("For useful runtime evidence, record: screen name | action taken | expected result | observed result | screenshot reference. These are user observations, not automatic tests.", style = MaterialTheme.typography.bodySmall)
+            Text("Structured format (one per line): screen | action | expected result | observed result | screenshot/file reference. Example: Board | Dice roll | Dice shows a number | Dice showed 6 | screen-01.png. The analyzer marks these as user-reported, not independently verified.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             Card(
                 modifier = Modifier.fillMaxWidth(),
