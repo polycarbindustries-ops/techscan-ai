@@ -10,6 +10,10 @@ object DeepResearchPromptBuilder {
     fun build(report: String, evidenceJson: String, observations: String, notes: String): String {
         val root = try { JSONObject(evidenceJson) } catch (_: Exception) { JSONObject() }
         val app = root.optJSONObject("app") ?: JSONObject()
+        val profile = root.optJSONObject("universal_app_profile") ?: JSONObject()
+        val gameplay = root.optJSONObject("gameplay_evidence_analysis") ?: JSONObject()
+        val profileAreas = profile.optJSONArray("expected_research_areas")
+        val gameplayAreas = gameplay.optJSONArray("areas")
         val inventory = listOf(
             "App identity and requested permissions",
             "APK file inventory and SDK/engine fingerprints",
@@ -26,12 +30,37 @@ object DeepResearchPromptBuilder {
             "Research gap analysis and contradiction candidates (if exported)",
             "Source-free clean-room brief and independent observations (if exported)",
             "Smart Asset Stock ZIP manifest with VERIFIED_REUSE_SAFE and UNVERIFIED quarantine counts (if supplied)",
-            "Manual observations, user notes and reviewed screenshot metadata (if supplied)"
+            "Manual observations, user notes and reviewed screenshot metadata (if supplied)",
+            "Universal app/game profile, genre candidate, confidence and expected research areas (if supplied)",
+            "Genre-aware gameplay evidence matrix, observation counts and UNKNOWN gaps (if supplied)"
         )
         return buildString {
             appendLine("TECHSCAN AI — DEEP RESEARCH / MINI-FORENSIC HANDOFF")
             appendLine("Mission: turn the supplied evidence into the most detailed, source-backed technical research dossier possible.")
             appendLine("Target app: ${app.optString("name", "UNKNOWN")} | package: ${app.optString("package", "UNKNOWN")} | version: ${app.optString("version", "UNKNOWN")}")
+            appendLine("Category candidate: ${profile.optString("primary_category", "UNKNOWN")} | confidence: ${profile.optString("classification_confidence", "UNKNOWN")} | runtime verified: ${profile.optBoolean("runtime_category_verified", false)}")
+            appendLine()
+            appendLine("[APP / GAME RESEARCH MATRIX]")
+            if (profileAreas == null || profileAreas.length() == 0) {
+                appendLine("UNKNOWN — no universal app/game research matrix was included in the evidence JSON.")
+            } else {
+                for (index in 0 until profileAreas.length()) {
+                    appendLine("${index + 1}. ${profileAreas.optString(index)}")
+                }
+            }
+            appendLine()
+            appendLine("[STRUCTURED GAMEPLAY EVIDENCE MATRIX]")
+            appendLine("Game category candidate: ${gameplay.optString("game_category", profile.optString("primary_category", "UNKNOWN"))}")
+            appendLine("Gameplay matrix schema: ${gameplay.optString("schema_version", "UNKNOWN")}")
+            if (gameplayAreas == null || gameplayAreas.length() == 0) {
+                appendLine("UNKNOWN — no structured gameplay area matrix was included. Do not invent observed mechanics.")
+            } else {
+                for (index in 0 until gameplayAreas.length()) {
+                    val area = gameplayAreas.optJSONObject(index) ?: JSONObject()
+                    appendLine("- ${area.optString("area", "UNKNOWN")}: ${area.optString("status", "UNKNOWN_GAP")} (${area.optInt("observation_count", 0)} observations; independently verified=${area.optBoolean("independently_verified", false)})")
+                }
+            }
+            appendLine("Genre classification is a heuristic candidate only. Do not infer that a mechanic exists or works merely because it appears in a genre research matrix.")
             appendLine()
             appendLine("FIRST: confirm exactly which attached files you can access and read. If the report, JSON, ZIP, screenshot or any appendix is absent/unreadable, list it as MISSING; never pretend to have inspected it.")
             appendLine("Treat TechScan data as evidence, not as a complete forensic image or a guarantee of truth. Do not claim full source recovery, complete runtime visibility or server-side access.")
