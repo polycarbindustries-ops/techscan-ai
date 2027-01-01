@@ -19,6 +19,18 @@ class UnityStructureAnalyzerTest {
         return file
     }
 
+    private fun apkWithContents(entries: Map<String, String>): File {
+        val file = File.createTempFile("unity-config-fixture", ".apk")
+        ZipOutputStream(file.outputStream()).use { zip ->
+            entries.forEach { (path, value) ->
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(value.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
     @Test fun recordsUnityPathsWithoutClaimingGameUnderstanding() {
         val file = apk("assets/bin/Data/globalgamemanagers", "assets/bin/Data/Managed/Assembly-CSharp.dll", "assets/bin/Data/resources.assets")
         try {
@@ -66,6 +78,27 @@ class UnityStructureAnalyzerTest {
             assertEquals("NOT_PERFORMED_INVENTORY_ONLY", root.getString("semantic_parsing_status"))
             assertTrue(result.report.contains("content parsing NOT_PERFORMED"))
             assertTrue(result.report.contains("bundle parsing NOT_PERFORMED"))
+        } finally { file.delete() }
+    }
+
+    @Test fun readsUnityConfigStructureButNeverReportsConfigValues() {
+        val file = apkWithContents(mapOf(
+            "assets/bin/Data/ScriptingAssemblies.json" to """{"names":["Assembly-CSharp.dll"],"apiKey":"SHOULD_NOT_APPEAR"}""",
+            "assets/bin/Data/boot.config" to "scripting-runtime-version=4.0\\napi-token=DO_NOT_REPORT"
+        ))
+        try {
+            val result = UnityStructureAnalyzer.analyze(file.absolutePath)
+            val root = org.json.JSONObject(result.json)
+            val records = root.getJSONArray("unity_configuration_structure")
+            assertEquals(2, records.length())
+            val jsonRecord = (0 until records.length()).map { records.getJSONObject(it) }
+                .first { it.getString("path").endsWith("ScriptingAssemblies.json") }
+            assertEquals("JSON_OBJECT_STRUCTURE_ONLY", jsonRecord.getString("status"))
+            assertTrue(jsonRecord.getJSONArray("top_level_keys").toString().contains("names"))
+            assertFalse(result.report.contains("SHOULD_NOT_APPEAR"))
+            assertFalse(result.report.contains("DO_NOT_REPORT"))
+            assertTrue(result.report.contains("scripting-runtime-version"))
+            assertTrue(result.report.contains("api-token"))
         } finally { file.delete() }
     }
 
