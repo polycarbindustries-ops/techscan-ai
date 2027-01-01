@@ -24,7 +24,7 @@ class GameStateTransitionAnalyzerTest {
         val input = (1..600).joinToString("\n") { "S$it | action | S$it -> T$it | ref-$it" }
         val bounded = GameStateTransitionAnalyzer.analyze(input)
         assertEquals(GameStateTransitionAnalyzer.MAX_TRANSITIONS, bounded.transitions.size)
-        assertTrue(bounded.json.getBoolean("input_truncated").not())
+        assertTrue(bounded.json.getBoolean("records_truncated"))
     }
     @Test fun capsVeryLargeInputAndReportsTruncation() {
         val result = GameStateTransitionAnalyzer.analyze("x".repeat(GameStateTransitionAnalyzer.MAX_INPUT_CHARS + 1))
