@@ -144,6 +144,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var externalImportBusy by remember { mutableStateOf(false) }
     var externalImportStatus by remember { mutableStateOf("Optional: import reports from JADX, Apktool, MobSF, Ghidra, IDA, Frida or Objection.") }
     var authorizedServerEvidence by remember { mutableStateOf(AuthorizedServerEvidenceAnalyzer.import(emptyList(), null, java.time.Instant.now().toString(), false)) }
+    var latestServerIntelligence by remember { mutableStateOf<ServerIntelligenceResult?>(null) }
     var authorizedServerImportBusy by remember { mutableStateOf(false) }
     var authorizedServerAuthorizationConfirmed by remember { mutableStateOf(false) }
     var authorizedServerImportStatus by remember { mutableStateOf("Optional: import DNS, TLS, OpenAPI or server logs only for systems you own or are authorized to assess.") }
@@ -309,7 +310,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                                 truncated || overBudget
                             )
                         }
-                        val apkServerEvidence = ServerIntelligenceAnalyzer.analyze(emptyList())
+                        val apkServerEvidence = latestServerIntelligence
                         AuthorizedServerEvidenceAnalyzer.import(
                             inputs, apkServerEvidence, java.time.Instant.now().toString(),
                             authorizedServerAuthorizationConfirmed
@@ -474,6 +475,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val serverIntelligence = ServerIntelligenceAnalyzer.analyze(codeClues.clues)
+        latestServerIntelligence = serverIntelligence
         val dexDisassembly = ApkDexDisassembler.analyze(app.apkPath, app.splitApkPaths)
         val permissionRisk = PermissionRiskAnalyzer.analyze(app.permissions, dexDisassembly.report)
         val binaryXmlAnalysis = AndroidBinaryXmlAnalyzer.analyze(app.apkPath, app.splitApkPaths)
