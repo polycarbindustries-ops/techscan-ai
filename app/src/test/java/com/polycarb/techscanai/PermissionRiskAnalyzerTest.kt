@@ -13,7 +13,7 @@ class PermissionRiskAnalyzerTest {
         val root = JSONObject(result.json)
         val findings = root.getJSONArray("findings")
         assertTrue((0 until findings.length()).any { findings.getJSONObject(it).optString("label") == "VERIFIED_DECLARATION" })
-        assertTrue(result.report.contains("does not prove"))
+        assertTrue(result.report.contains("not proof it was granted"))
         assertTrue(findings.length() >= 2)
     }
 
