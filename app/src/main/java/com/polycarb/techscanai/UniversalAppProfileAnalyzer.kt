@@ -176,7 +176,6 @@ object UniversalAppProfileAnalyzer {
         val puzzleCandidate = scored.firstOrNull { it.first.name == "PUZZLE_GAME" }
         val genreCandidates = setOf("STRATEGY_GAME", "BOARD_CARD_GAME", "RACING_GAME", "SPORTS_GAME", "SIMULATION_GAME", "RPG_GAME", "ARCADE_GAME")
         val specificGenre = scored.firstOrNull { it.first.name in genreCandidates }
-        val secondary = scored.filter { it.first.name != (specificGenre?.first?.name ?: puzzleCandidate?.first?.name ?: primary?.first?.name) }.take(4)
         // Prefer an explicit/specific game genre over broad puzzle keywords.
         // Ludo and similar board games often contain generic "tile", "grid" or
         // "puzzle" strings in bundled resources; those must not override the
@@ -187,6 +186,7 @@ object UniversalAppProfileAnalyzer {
             primary == null -> "GENERAL_OR_UNCLASSIFIED"
             else -> primary.first.name
         }
+        val secondary = scored.filter { it.first.name != primaryName }.take(4)
         val primaryHits = scored.firstOrNull { it.first.name == primaryName }?.second.orEmpty()
         val confidence = when {
             primary == null -> "LOW"
