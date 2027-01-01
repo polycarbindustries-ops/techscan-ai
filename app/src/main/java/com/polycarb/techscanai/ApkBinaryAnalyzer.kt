@@ -1,7 +1,6 @@
 package com.polycarb.techscanai
 
 import java.io.File
-import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 data class BinaryArtifact(
@@ -61,24 +60,21 @@ object ApkBinaryAnalyzer {
                                 .firstOrNull { lower.contains("/" + it + "/") } ?: "architecture-not-labelled"
                         } else "DEX-bytecode"
                         if (isNative) architectures.add(arch)
-                        val digest = if (entry.size in 0..MAX_HASH_BYTES) {
+                        val hashResult = if (entry.size in 0..MAX_HASH_BYTES) {
                             try {
-                                val md = MessageDigest.getInstance("SHA-256")
-                                zip.getInputStream(entry).use { input ->
-                                    val buffer = ByteArray(16 * 1024)
-                                    while (true) {
-                                        val n = input.read(buffer)
-                                        if (n < 0) break
-                                        md.update(buffer, 0, n)
-                                    }
-                                }
-                                md.digest().joinToString("") { "%02x".format(it) }
-                            } catch (_: Exception) { null }
-                        } else null
+                                zip.getInputStream(entry).use { input -> BoundedEntryHasher.sha256(input, MAX_HASH_BYTES) }
+                            } catch (_: Exception) { BoundedHashResult(null, 0L, false) }
+                        } else BoundedHashResult(null, 0L, false)
+                        val digest = hashResult.sha256
+                        val hashStatus = when {
+                            digest != null -> "SHA256_VERIFIED"
+                            entry.size !in 0..MAX_HASH_BYTES -> "HASH_NOT_COMPUTED_DECLARED_SIZE_LIMIT"
+                            else -> "HASH_NOT_COMPUTED_ACTUAL_STREAM_LIMIT_OR_READ_ERROR"
+                        }
                         artifacts.add(BinaryArtifact(
                             role, path, entry.name, if (isDex) "DEX" else "NATIVE_LIBRARY",
                             arch, entry.size, digest,
-                            if (digest != null) "SHA256_VERIFIED" else "HASH_NOT_COMPUTED"
+                            hashStatus
                         ))
                     }
                     if (entries.hasMoreElements()) skipped++
