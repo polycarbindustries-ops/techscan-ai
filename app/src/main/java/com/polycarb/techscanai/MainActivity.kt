@@ -62,7 +62,7 @@ private fun readSourceBounded(input: InputStream, limit: Int): Pair<ByteArray, B
     return output.toByteArray() to truncated
 }
 
-data class InstalledApp(val label: String, val packageName: String, val version: String, val apkPath: String, val permissions: List<String>, val splitApkPaths: List<String> = emptyList())
+data class InstalledApp(val label: String, val packageName: String, val version: String, val apkPath: String, val permissions: List<String>, val splitApkPaths: List<String> = emptyList(), val importValidationNote: String = "")
 
 class MainActivity : ComponentActivity() {
     private var exportText by mutableStateOf("")
@@ -198,23 +198,36 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                                     }
                                 }
                                 if (file.length() < 1L) throw IllegalArgumentException("One selected APK is empty.")
+                                val archiveFlags = PackageManager.GET_PERMISSIONS or
+                                    if (android.os.Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+                                    else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
                                 @Suppress("DEPRECATION")
-                                val archive = pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_PERMISSIONS)
+                                val archive = pm.getPackageArchiveInfo(file.absolutePath, archiveFlags)
                                     ?: throw IllegalArgumentException("One selected file is not a readable APK.")
-                                file to archive
+                                file to archive                                file to archive
                             }
-                            val first = archives.first().second
-                            val packageName = first.packageName?.takeIf { it.isNotBlank() }
-                                ?: throw IllegalArgumentException("APK package identifier is missing.")
-                            val versionCode = first.versionCode
-                            val sameTarget = archives.all { (_, archive) ->
-                                archive.packageName == packageName && archive.versionCode == versionCode
+                            val parts = archives.map { (file, archive) ->
+                                val signerBytes = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                                    archive.signingInfo?.apkContentsSigners?.map { it.toByteArray() }.orEmpty()
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    archive.signatures?.map { it.toByteArray() }.orEmpty()
+                                }
+                                ApkSetPart(
+                                    filePath = file.absolutePath,
+                                    packageName = archive.packageName,
+                                    versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong(),
+                                    splitName = archive.splitNames?.singleOrNull(),
+                                    isBase = archive.splitNames.isNullOrEmpty(),
+                                    signerSha256 = signerBytes.map { bytes -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } }.toSet()
+                                )
                             }
-                            if (!sameTarget) throw IllegalArgumentException("All selected APKs must belong to the same package and version.")
-                            val base = archives.firstOrNull { (_, archive) -> archive.splitNames.isNullOrEmpty() }
-                                ?: throw IllegalArgumentException("No base APK found. Select the base APK together with any split APKs.")
+                            val validation = ApkSetIntegrityValidator.validate(parts)
+                            if (!validation.valid) throw IllegalArgumentException(validation.error)
+                            val base = archives.single { (file, _) -> file.absolutePath == validation.baseFilePath }
                             val baseFile = base.first
                             val baseArchive = base.second
+                            val packageName = baseArchive.packageName ?: throw IllegalArgumentException("APK package identifier is missing.")
                             val baseInfo = baseArchive.applicationInfo
                                 ?: throw IllegalArgumentException("Base APK application metadata is missing.")
                             baseInfo.sourceDir = baseFile.absolutePath
@@ -228,7 +241,12 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                                 version = baseArchive.versionName ?: "unknown",
                                 apkPath = baseFile.absolutePath,
                                 permissions = baseArchive.requestedPermissions?.toList() ?: emptyList(),
-                                splitApkPaths = splitFiles
+                                splitApkPaths = splitFiles,
+                                importValidationNote = when (validation.signerStatus) {
+                                    "MATCHED" -> "Signer certificate fingerprints matched across all selected APKs."
+                                    "UNAVAILABLE" -> "Signer certificate fingerprints were unavailable; package/version/split structure was checked."
+                                    else -> "Signer evidence was incomplete; package/version/split structure was checked."
+                                }
                             )
                         } catch (error: Exception) {
                             copiedFiles.forEach { it.delete() }
@@ -238,7 +256,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     apps = (listOf(imported) + apps.filterNot { it.packageName == imported.packageName && it.version == imported.version })
                     selected = imported
                     query = ""
-                    apkImportStatus = "Imported ${imported.label} v${imported.version} with ${imported.splitApkPaths.size} split APK(s). All files are stored locally; tap Scan to create the evidence dossier."
+                    apkImportStatus = "Imported ${imported.label} v${imported.version} with ${imported.splitApkPaths.size} split APK(s). ${imported.importValidationNote} All files are stored locally; tap Scan to create the evidence dossier."
                     appListStatus = "Imported APK set selected: ${imported.packageName}."
                     status = "Ready to scan imported APK set: ${imported.label}."
                 } catch (error: Exception) {
