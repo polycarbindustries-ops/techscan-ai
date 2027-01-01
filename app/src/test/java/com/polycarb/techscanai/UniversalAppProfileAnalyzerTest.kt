@@ -53,4 +53,46 @@ class UniversalAppProfileAnalyzerTest {
         assertTrue(result.signals.size <= UniversalAppProfileAnalyzer.MAX_SIGNALS)
         assertTrue(result.expectedResearchAreas.size <= 100)
     }
+    @Test
+    fun detectsBoardCardGameAndAddsRuleResearch() {
+        val result = UniversalAppProfileAnalyzer.analyze(
+            "Ludo Arena", "com.example.ludo", emptyList(), emptyList(), emptyList(),
+            listOf("ludo board game dice token"), "", "", ""
+        )
+        assertEquals("BOARD_CARD_GAME", result.primaryCategory)
+        assertTrue(result.expectedResearchAreas.contains("Turn sequence, valid actions and rule enforcement"))
+        assertFalse(result.json.getBoolean("runtime_category_verified"))
+    }
+
+    @Test
+    fun detectsRacingAndSportsGameGenres() {
+        val racing = UniversalAppProfileAnalyzer.analyze(
+            "Racing Legends", "com.example.race", emptyList(), emptyList(), emptyList(),
+            listOf("car racing vehicle racing"), "", "", ""
+        )
+        assertEquals("RACING_GAME", racing.primaryCategory)
+        assertTrue(racing.expectedResearchAreas.contains("Physics, collision, traction and handling model"))
+
+        val sports = UniversalAppProfileAnalyzer.analyze(
+            "Cricket League", "com.example.cricket", emptyList(), emptyList(), emptyList(),
+            listOf("cricket game sports game match scoring"), "", "", ""
+        )
+        assertEquals("SPORTS_GAME", sports.primaryCategory)
+        assertTrue(sports.expectedResearchAreas.contains("Match rules, periods, scoring and tie resolution"))
+    }
+
+    @Test
+    fun detectsStrategySimulationRpgAndArcadeGenres() {
+        val cases = listOf(
+            Triple("Tower Defense", "tower defense strategy game", "STRATEGY_GAME"),
+            Triple("City Builder", "city builder simulation game", "SIMULATION_GAME"),
+            Triple("Fantasy Quest", "rpg game quest system character class", "RPG_GAME"),
+            Triple("Endless Runner", "endless runner arcade game", "ARCADE_GAME")
+        )
+        cases.forEach { (name, clue, expected) ->
+            val result = UniversalAppProfileAnalyzer.analyze(name, "com.example.game", emptyList(), emptyList(), emptyList(), listOf(clue), "", "", "")
+            assertEquals(expected, result.primaryCategory)
+        }
+    }
+
 }
