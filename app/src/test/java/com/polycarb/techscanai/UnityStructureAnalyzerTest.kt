@@ -84,7 +84,7 @@ class UnityStructureAnalyzerTest {
     @Test fun readsUnityConfigStructureButNeverReportsConfigValues() {
         val file = apkWithContents(mapOf(
             "assets/bin/Data/ScriptingAssemblies.json" to """{"names":["Assembly-CSharp.dll"],"apiKey":"SHOULD_NOT_APPEAR"}""",
-            "assets/bin/Data/boot.config" to "scripting-runtime-version=4.0\\napi-token=DO_NOT_REPORT"
+            "assets/bin/Data/boot.config" to "scripting-runtime-version=4.0\napi-token=DO_NOT_REPORT"
         ))
         try {
             val result = UnityStructureAnalyzer.analyze(file.absolutePath)
