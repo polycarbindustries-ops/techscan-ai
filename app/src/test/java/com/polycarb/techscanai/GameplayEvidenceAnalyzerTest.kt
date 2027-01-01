@@ -51,9 +51,7 @@ class GameplayEvidenceAnalyzerTest {
         assertTrue(result.report.contains("Destination screen: Game"))
     }
 
-}
-    @Test
-    fun parsesOptionalDestinationScreenWithoutClaimingVerification() {
+} {
         val result = GameplayEvidenceAnalyzer.analyze("Home | Tap Play | Game opens | Game screen shown | home.png | Game")
         val item = result.observations.single()
         assertEquals("Game", item.destinationScreen)
