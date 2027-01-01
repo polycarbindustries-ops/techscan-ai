@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -25,8 +26,11 @@ object ScreenshotOcrAnalyzer {
     private const val MAX_DECODED_EDGE = 2_400
     private const val MAX_TEXT_CHARS = 12_000
 
-    private val recognizer by lazy {
+    private val latinRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+    private val devanagariRecognizer by lazy {
+        TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
     }
 
     suspend fun analyze(bytes: ByteArray): ScreenshotOcrResult = withContext(Dispatchers.Default) {
@@ -46,15 +50,31 @@ object ScreenshotOcrAnalyzer {
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                 ?: return@withContext result("IMAGE_DECODE_FAILED", "Android could not decode the selected image.")
             try {
-                val recognized = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
-                val raw = recognized.text.take(MAX_TEXT_CHARS)
+                val input = InputImage.fromBitmap(bitmap, 0)
+                val latin = latinRecognizer.process(input).await()
+                val devanagari = devanagariRecognizer.process(input).await()
+                val latinText = latin.text.trim()
+                val devanagariText = devanagari.text.trim()
+                val sections = buildList {
+                    if (latinText.isNotBlank()) add("[LATIN OCR]\\n$latinText")
+                    if (devanagariText.isNotBlank()) add("[DEVANAGARI OCR]\\n$devanagariText")
+                }
+                val raw = sections.joinToString("\\n\\n").take(MAX_TEXT_CHARS)
                 val safe = redactLikelyPersonalData(raw)
-                val lines = recognized.textBlocks.sumOf { block -> block.lines.size }
+                val lines = latin.textBlocks.sumOf { block -> block.lines.size } +
+                    devanagari.textBlocks.sumOf { block -> block.lines.size }
+                val detected = latinText.isNotBlank() || devanagariText.isNotBlank()
+                val status = when {
+                    latinText.isNotBlank() && devanagariText.isNotBlank() -> "COMPLETED_LATIN_AND_DEVANAGARI_TEXT_DETECTED"
+                    latinText.isNotBlank() -> "COMPLETED_LATIN_TEXT_DETECTED"
+                    devanagariText.isNotBlank() -> "COMPLETED_DEVANAGARI_TEXT_DETECTED"
+                    else -> "COMPLETED_NO_TEXT_DETECTED"
+                }
                 ScreenshotOcrResult(
-                    status = if (recognized.text.isBlank()) "COMPLETED_NO_TEXT_DETECTED" else "COMPLETED_TEXT_DETECTED",
+                    status = status,
                     text = safe,
                     lineCount = lines,
-                    detail = "On-device ML Kit Latin text recognition; image downsampled when required. Review extracted text for accuracy and private information."
+                    detail = "On-device ML Kit Latin and Devanagari OCR; image downsampled when required. Results from both recognizers are separately labelled; review for accuracy and private information."
                 )
             } finally {
                 bitmap.recycle()
