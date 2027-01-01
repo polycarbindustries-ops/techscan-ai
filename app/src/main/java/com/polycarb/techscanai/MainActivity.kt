@@ -336,7 +336,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     } catch (_: Exception) { skipped++ }
                 }
             }
-            var retainedBytes = screenshotEvidenceList.sumOf { it.bytes.size }
+            var retainedBytes = 0
             val combined = (screenshotEvidenceList + imported).distinctBy { it.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
             screenshotEvidenceList = combined.filter { shot ->
                 if (retainedBytes + shot.bytes.size > 30 * 1024 * 1024) false
