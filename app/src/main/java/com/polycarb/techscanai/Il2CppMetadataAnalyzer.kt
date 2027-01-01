@@ -65,28 +65,48 @@ object Il2CppMetadataAnalyzer {
                         val headerPairs = JSONArray()
                         var validPairs = 0
                         var invalidPairs = 0
+                        var emptyPairs = 0
+                        var nonEmptyPairs = 0
+                        var declaredTableBytes = 0L
                         val pairCount = minOf(MAX_HEADER_PAIRS, (headerRead - 8) / 8)
                         for (i in 0 until pairCount) {
                             val offset = bb.int
                             val size = bb.int
                             val end = offset.toLong() + size.toLong()
-                            val valid = if (offset == 0 && size == 0) true else
-                                offset >= 8 && size >= 0 && end >= offset.toLong() && end <= entry.size
+                            val empty = offset == 0 && size == 0
+                            val valid = if (empty) true else
+                                offset >= 8 && size > 0 && end >= offset.toLong() && end <= totalRead
+                            if (empty) emptyPairs++ else {
+                                nonEmptyPairs++
+                                if (valid) declaredTableBytes += size.toLong()
+                            }
                             if (valid) validPairs++ else invalidPairs++
-                            if (offset != 0 || size != 0) headerPairs.put(JSONObject()
+                            if (!empty) headerPairs.put(JSONObject()
                                 .put("index", i).put("offset", offset).put("size_bytes", size)
+                                .put("range_end_exclusive", if (end >= 0) end else JSONObject.NULL)
                                 .put("range_valid", valid))
                         }
                         val magicValid = magic == MAGIC
-                        val headerPlausible = magicValid && version in 16..100 && invalidPairs == 0 && validPairs > 0
+                        val supportedVersion = version in 16..100
+                        val headerPlausible = magicValid && supportedVersion && pairCount >= 4 &&
+                            invalidPairs == 0 && nonEmptyPairs > 0
                         records += JSONObject().put("apk_role", role).put("path", entry.name)
                             .put("declared_bytes", entry.size).put("actual_bytes_read", totalRead)
+                            .put("size_matches_zip_entry", totalRead == entry.size)
                             .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
                             .put("magic_hex", "0x%08X".format(magic)).put("magic_valid", magicValid)
-                            .put("metadata_version", version).put("header_pairs_examined", pairCount)
-                            .put("nonzero_header_pairs", headerPairs).put("valid_pairs", validPairs)
-                            .put("invalid_pairs", invalidPairs)
-                            .put("status", when { !magicValid -> "INVALID_MAGIC"; !headerPlausible -> "HEADER_UNCONFIRMED"; else -> "HEADER_STRUCTURALLY_PLAUSIBLE" })
+                            .put("metadata_version", version).put("metadata_version_supported_range", supportedVersion)
+                            .put("header_bytes_read", headerRead).put("header_pairs_examined", pairCount)
+                            .put("nonempty_table_ranges", headerPairs).put("nonempty_pairs", nonEmptyPairs)
+                            .put("empty_pairs", emptyPairs).put("valid_pairs", validPairs)
+                            .put("invalid_pairs", invalidPairs).put("declared_table_bytes_sum", declaredTableBytes)
+                            .put("status", when {
+                                !magicValid -> "INVALID_MAGIC"
+                                !supportedVersion -> "UNSUPPORTED_METADATA_VERSION"
+                                totalRead != entry.size -> "ACTUAL_SIZE_MISMATCH"
+                                !headerPlausible -> "HEADER_UNCONFIRMED"
+                                else -> "HEADER_STRUCTURALLY_PLAUSIBLE"
+                            })
                     }
                     if (entries.hasMoreElements()) truncatedContainers++
                 }
