@@ -9,7 +9,8 @@ class AuthorizedServerEvidenceAnalyzerTest {
             CodeStringClue("base", "classes.dex", "URL", "https://api.game.example.com/v1")
         ))
         val text = """
-            api.game.example.com A 192.0.2.10
+            A api.game.example.com
+            host: api.game.example.com
             subject: CN=api.game.example.com
             issuer: CN=Example Test CA
             not after: 2030-01-01
@@ -58,6 +59,7 @@ class AuthorizedServerEvidenceAnalyzerTest {
         assertEquals(1, result.skippedRecords)
         assertEquals(2, result.acceptedRecords)
         assertTrue(result.json.toString().contains("USER_SUPPLIED_AUTHORIZED_EVIDENCE_NOT_INDEPENDENTLY_VERIFIED"))
+        assertTrue(result.json.toString().contains("JSON_PARSE_FAILED"))
         assertTrue(result.json.toString().contains("apk_static_correlation"))
     }
 }
