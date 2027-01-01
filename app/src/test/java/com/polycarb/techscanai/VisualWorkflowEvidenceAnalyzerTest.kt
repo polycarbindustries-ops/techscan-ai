@@ -39,6 +39,37 @@ class VisualWorkflowEvidenceAnalyzerTest {
         assertEquals("USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED", transition.getString("destination_status"))
     }
 
+    @Test fun buildsScreenConnectivityAndFlagsContradictoryObservations() {
+        val observations = listOf(
+            GameplayObservation(1, "Home", "Tap Play", "Open game", "Game screen", "home.png", "navigation", "Game"),
+            GameplayObservation(2, "Home", "Tap Play", "Open game", "Store screen", "home.png", "navigation", "Store"),
+            GameplayObservation(3, "Game", "Back", "Return home", "Home screen", "game.png", "navigation", "Home")
+        )
+        val result = VisualWorkflowEvidenceAnalyzer.analyze(observations, emptyList())
+        val root = result.json
+        assertEquals(1, root.getInt("contradictory_action_group_count"))
+        val conflict = root.getJSONArray("contradictory_action_groups").getJSONObject(0)
+        assertEquals("Home", conflict.getString("screen"))
+        assertEquals("Tap Play", conflict.getString("action"))
+        val home = (0 until root.getJSONArray("screens").length())
+            .map { root.getJSONArray("screens").getJSONObject(it) }
+            .first { it.getString("screen_name") == "Home" }
+        assertEquals(2, home.getInt("outgoing_observation_count"))
+        val first = root.getJSONArray("transitions").getJSONObject(0)
+        assertEquals("CONTRADICTORY_USER_OBSERVATIONS", first.getString("observation_consistency"))
+    }
+
+    @Test fun repeatedConsistentActionsAreNotMarkedAsContradictions() {
+        val observations = listOf(
+            observation("Home", "Open settings", "one.png"),
+            observation("Home", "Open settings", "two.png")
+        )
+        val result = VisualWorkflowEvidenceAnalyzer.analyze(observations, emptyList())
+        assertEquals(0, result.json.getInt("contradictory_action_group_count"))
+        assertEquals("REPEATED_SAME_ACTION_OBSERVATIONS",
+            result.json.getJSONArray("transitions").getJSONObject(0).getString("observation_consistency"))
+    }
+
     @Test fun boundsScreenshotsAndObservations() {
         val shots = (1..55).map { n -> val bytes = byteArrayOf(n.toByte()); ScreenshotEvidence("screen-$n.png", "image/png", bytes, EvidenceBundleExporter.sha256(bytes), "now") }
         val observations = (1..510).map { n -> observation("Screen $n", "Action", "") }
