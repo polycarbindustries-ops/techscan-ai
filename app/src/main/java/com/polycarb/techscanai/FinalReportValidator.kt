@@ -25,6 +25,7 @@ object FinalReportValidator {
         "Authorized source-project analysis",
         "Evidence provenance and collection methods",
         "Unknowns and evidence gaps",
+        "STRUCTURED GAMEPLAY EVIDENCE ANALYSIS",
         "CHATGPT ONE-PASS RECONSTRUCTION AND BUILD DIRECTIVE",
         "MANUAL OBSERVATIONS"
     )
@@ -43,6 +44,7 @@ object FinalReportValidator {
         checks.add(ReportCheck("Supporting JSON parses", jsonValid, if (jsonValid) "Valid JSON object" else "JSON parse failed"))
         val requiredJsonKeys = listOf(
             "schema_version", "collected_at_utc", "app", "permissions",
+            "gameplay_evidence_analysis",
             "evidence_coverage", "unity_structure", "research_completeness", "full_text_report"
         )
         val missingJsonKeys = requiredJsonKeys.filter { evidenceObject?.has(it) != true || evidenceObject?.isNull(it) != false }

@@ -145,6 +145,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
     var screenshotStatus by remember { mutableStateOf("No screenshot attached. Import only a screenshot you've reviewed and intend to share.") }
     var researchPackAuditReport by remember { mutableStateOf("Bundle integrity not checked yet.") }
+    var showAdvancedExports by remember { mutableStateOf(false) }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
 
@@ -457,6 +458,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         } else {
             addLedger("UNITY-UNKNOWN", "Engine and framework indicators", "No recognized Unity package paths were found within the bounded inspection.", "UNKNOWN", "Installed APK ZIP containers", "Unity package structure fingerprint", "Bounded ZIP path fingerprint", "NOT_RATED", "This does not prove Unity is absent.")
         }
+        val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt)
+        ledgerEntries.addAll(gameplayEvidence.ledgerEntries)
         val ledger = EvidenceLedgerBuilder.build(ledgerEntries)
         val verifiedEvidenceCount = ledger.entries.count { it.label == "VERIFIED" }
         val probableEvidenceCount = ledger.entries.count { it.label == "PROBABLE" }
@@ -640,6 +643,9 @@ This scan does not recover original source code or proprietary algorithms from A
 [MANUAL OBSERVATIONS]
 $observations
 
+[STRUCTURED GAMEPLAY EVIDENCE ANALYSIS]
+${gameplayEvidence.report}
+
 [USER NOTES]
 $notes
 
@@ -657,7 +663,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         if (assetCollection != null) report += "\n\n" + assetCollection!!.report
         val evidence = JSONObject().put("schema_version", "1.6")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "research completeness and evidence quality audit")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "research completeness and evidence quality audit")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -761,7 +767,9 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("clean_room_brief", cleanRoomBrief)
             .put("smart_asset_collection_report", assetCollection?.report ?: JSONObject.NULL)
             .put("authorized_source_analysis", sourceReport)
-            .put("manual_observations", observations).put("user_notes", notes)
+            .put("manual_observations", observations)
+            .put("gameplay_evidence_analysis", gameplayEvidence.json)
+            .put("user_notes", notes)
             .put("screenshot_evidence", screenshotEvidence?.let { shot -> JSONObject()
                 .put("file_name", shot.fileName).put("mime_type", shot.mimeType)
                 .put("bytes", shot.bytes.size).put("sha256", shot.sha256)
@@ -779,8 +787,11 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("full_text_report", report)
         jsonReport = evidence.toString(2)
         val dossierResult = ChatGptDossierBuilder.build(report, jsonReport)
-        chatGptDossier = if (dossierResult.ready) dossierResult.content else ""
-        dossierStatus = dossierResult.status
+        chatGptDossier = if (reportValidation.ready && dossierResult.ready) dossierResult.content else ""
+        dossierStatus = when {
+            !reportValidation.ready -> "FINAL CHECK INCOMPLETE — ${reportValidation.checks.count { it.passed }}/${reportValidation.checks.size} checks passed. Fix warnings before export."
+            else -> dossierResult.status + " | Final checks: ${reportValidation.checks.count { it.passed }}/${reportValidation.checks.size} passed."
+        }
         deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes)
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached"), "evidence_total" to ledger.entries.size.toString(), "evidence_verified" to verifiedEvidenceCount.toString(), "evidence_probable" to probableEvidenceCount.toString(), "evidence_unknown" to unknownEvidenceCount.toString(), "evidence_assumed" to completeness.assumed.toString(), "duplicate_record_candidates" to completeness.duplicateRecords.toString(), "missing_provenance_records" to completeness.missingProvenanceRecords.toString(), "analyzer_stage_score_percent" to completeness.stageScore.toString(), "research_pack_integrity_at_scan" to "NOT_CHECKED").joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
@@ -930,7 +941,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-            Text("For useful runtime evidence, record: screen name | action taken | expected result | observed result | screenshot reference. These are user observations, not automatic tests.", style = MaterialTheme.typography.bodySmall)
+            Text("Structured format (one per line): screen | action | expected result | observed result | screenshot/file reference. Example: Board | Dice roll | Dice shows a number | Dice showed 6 | screen-01.png. The analyzer marks these as user-reported, not independently verified.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -956,30 +967,40 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }
             if (report.isNotBlank()) {
-                Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export final ChatGPT report (.txt)") }
-                Text("Final ChatGPT report ready. Includes evidence provenance, source analysis, coverage, unknowns, and pre-export validation.")
-                Button(onClick = { onExport("dossier", chatGptDossier) }, enabled = chatGptDossier.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Export single-file ChatGPT reconstruction dossier (.txt)") }
+                Text("Final verification complete. Ek consolidated report mein readable findings aur complete structured evidence dono honge.", style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = { onExport("dossier", chatGptDossier) },
+                    enabled = chatGptDossier.isNotBlank() && !isScanning,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Download ONE Complete Game Intelligence Report")
+                }
                 Text(dossierStatus, style = MaterialTheme.typography.bodySmall)
-                Text("This one file contains the complete readable report plus the complete structured evidence JSON appendix. It is the preferred single attachment for ChatGPT; the ZIP remains the full multi-file evidence pack.", style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.json)") }
-                OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Export evidence (.csv)") }
-                OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export ChatGPT master prompt (.txt)") }
-                Button(onClick = { onExport("research", deepResearchPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Export deep research prompt (.txt)") }
-                OutlinedButton(onClick = { onExport("research_analysis", researchAnalysisReport) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Export research gap analysis (.txt)")
+                Text("Single TXT file: final report, evidence ledger, APK/DEX/Unity findings, research gaps, source analysis, provenance, limitations and JSON appendix. Unknown or unavailable evidence is labelled; it is never invented.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick = { showAdvancedExports = !showAdvancedExports },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (showAdvancedExports) "Hide additional export options" else "Additional exports (optional)")
                 }
-                Text("Research mode: attach the deep research prompt with the final report and evidence ZIP. Research first; no automatic code generation.", style = MaterialTheme.typography.bodySmall)
-                Button(onClick = {
-                    val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "", chatGptDossier)
-                    val audit = ResearchPackAudit.validate(bundle)
-                    researchPackAuditReport = audit.report
-                    if (audit.ready) onExportZip(bundle)
-                }, modifier = Modifier.fillMaxWidth()) { Text("Validate and export evidence bundle (.zip)") }
-                Text(researchPackAuditReport, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { onExport("research_pack_audit", researchPackAuditReport) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Export ZIP integrity audit (.txt)")
+                if (showAdvancedExports) {
+                    OutlinedButton(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Readable report only (.txt)") }
+                    OutlinedButton(onClick = { onExport("json", jsonReport) }, modifier = Modifier.fillMaxWidth()) { Text("Evidence data (.json)") }
+                    OutlinedButton(onClick = { onExport("csv", csvReport) }, modifier = Modifier.fillMaxWidth()) { Text("Evidence summary (.csv)") }
+                    OutlinedButton(onClick = { onExport("prompt", masterPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("ChatGPT master prompt (.txt)") }
+                    OutlinedButton(onClick = { onExport("research", deepResearchPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Deep research prompt (.txt)") }
+                    OutlinedButton(onClick = { onExport("research_analysis", researchAnalysisReport) }, modifier = Modifier.fillMaxWidth()) { Text("Research gap analysis (.txt)") }
+                    Button(onClick = {
+                        val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "", chatGptDossier)
+                        val audit = ResearchPackAudit.validate(bundle)
+                        researchPackAuditReport = audit.report
+                        if (audit.ready) onExportZip(bundle)
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Advanced: validate and export evidence ZIP") }
+                    Text(researchPackAuditReport, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { onExport("research_pack_audit", researchPackAuditReport) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Export ZIP integrity audit (.txt)")
+                    }
                 }
-                Text("The ZIP exports only when required files, manifest paths, byte sizes, and SHA-256 hashes pass. Review attachments before sharing.")
             }
             TextButton(onClick = { selected = null }) { Text("Choose another app") }
         }

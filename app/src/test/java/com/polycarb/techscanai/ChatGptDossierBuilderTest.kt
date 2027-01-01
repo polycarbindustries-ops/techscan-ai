@@ -13,6 +13,7 @@ class ChatGptDossierBuilderTest {
         .put("evidence_coverage", JSONObject().put("score", 0))
         .put("unity_structure", JSONObject().put("indicator_paths", org.json.JSONArray()))
         .put("research_completeness", JSONObject().put("evidence_records", JSONObject()))
+        .put("gameplay_evidence_analysis", JSONObject().put("observations", org.json.JSONArray()))
         .put("full_text_report", "Readable report")
         .toString(2)
 

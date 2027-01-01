@@ -41,6 +41,7 @@ object ChatGptDossierBuilder {
         if (root.optJSONObject("evidence_coverage") == null) missing += "evidence_coverage"
         if (root.optJSONObject("unity_structure") == null) missing += "unity_structure"
         if (root.optJSONObject("research_completeness") == null) missing += "research_completeness"
+        if (root.optJSONObject("gameplay_evidence_analysis") == null) missing += "gameplay_evidence_analysis"
         if (root.optString("full_text_report").isBlank()) missing += "full_text_report"
         if (missing.isNotEmpty()) return failure("Missing required dossier content: " + missing.joinToString())
 

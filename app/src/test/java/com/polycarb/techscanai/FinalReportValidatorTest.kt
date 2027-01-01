@@ -16,6 +16,7 @@ class FinalReportValidatorTest {
             "collected_at_utc":"2026-12-31T00:00:00Z",
             "app":{"name":"Demo","package":"example.demo","version":"1"},
             "permissions":[],
+            "gameplay_evidence_analysis":{},
             "evidence_coverage":{"score":0},
             "unity_structure":{"engine_fingerprint_status":"NO_KNOWN_UNITY_PATHS_FOUND","indicator_paths":[],"managed_assembly_paths":[]},
             "research_completeness":{"evidence_records":{},"quality_review":{},"analyzer_execution":{},"research_areas":[]},
