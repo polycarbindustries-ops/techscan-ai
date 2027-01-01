@@ -137,6 +137,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var progressionNotes by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Select an app to scan.") }
     var appListStatus by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
+    var apkImportBusy by remember { mutableStateOf(false) }
+    var apkImportStatus by remember { mutableStateOf("You can import an authorized standalone APK directly, even if it is not installed.") }
     var sourceReport by remember { mutableStateOf("") }
     var sourceArchitectureReport by remember { mutableStateOf("") }
     var cleanRoomBrief by remember { mutableStateOf("") }
@@ -165,6 +167,74 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var showAdvancedExports by remember { mutableStateOf(false) }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
+
+    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                apkImportBusy = true
+                apkImportStatus = "Copying and validating selected APK locally..."
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val file = java.io.File(context.cacheDir, "techscan-import-${System.currentTimeMillis()}.apk")
+                        try {
+                            val input = context.contentResolver.openInputStream(uri)
+                                ?: throw IllegalStateException("Unable to open selected APK.")
+                            var total = 0L
+                            input.use { source ->
+                                java.io.FileOutputStream(file).use { output ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val count = source.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        if (total > 250L * 1024L * 1024L) {
+                                            throw IllegalArgumentException("APK exceeds the 250 MB import limit.")
+                                        }
+                                        output.write(buffer, 0, count)
+                                    }
+                                }
+                            }
+                            if (total < 1L) throw IllegalArgumentException("Selected APK is empty.")
+                            @Suppress("DEPRECATION")
+                            val archive = pm.getPackageArchiveInfo(
+                                file.absolutePath,
+                                PackageManager.GET_PERMISSIONS
+                            ) ?: throw IllegalArgumentException("Android could not read this file as an APK.")
+                            val info = archive.applicationInfo
+                                ?: throw IllegalArgumentException("APK application metadata is missing.")
+                            info.sourceDir = file.absolutePath
+                            info.publicSourceDir = file.absolutePath
+                            val packageName = archive.packageName?.takeIf { it.isNotBlank() }
+                                ?: throw IllegalArgumentException("APK package identifier is missing.")
+                            val label = try { pm.getApplicationLabel(info).toString() }
+                                catch (_: Exception) { packageName }
+                            InstalledApp(
+                                label = label.ifBlank { packageName },
+                                packageName = packageName,
+                                version = archive.versionName ?: "unknown",
+                                apkPath = file.absolutePath,
+                                permissions = archive.requestedPermissions?.toList() ?: emptyList(),
+                                splitApkPaths = emptyList()
+                            )
+                        } catch (error: Exception) {
+                            file.delete()
+                            throw error
+                        }
+                    }
+                    apps = (listOf(imported) + apps.filterNot { it.packageName == imported.packageName && it.version == imported.version })
+                    selected = imported
+                    query = ""
+                    apkImportStatus = "Imported ${imported.label} v${imported.version}. APK bytes are stored locally; tap Scan to create its evidence dossier. Standalone APK only; separate split APKs are not included."
+                    appListStatus = "Imported APK selected: ${imported.packageName}."
+                    status = "Ready to scan imported APK: ${imported.label}."
+                } catch (error: Exception) {
+                    apkImportStatus = "APK import failed: ${error.message ?: error.javaClass.simpleName}"
+                } finally {
+                    apkImportBusy = false
+                }
+            }
+        }
+    }
 
     val captureDestination = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         val data = pendingProjectionData
@@ -477,15 +547,18 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             return
         }
         status = "Owner authority accepted for ${app.packageName} v${app.version}; local static audit starting."
+        val packageFlags = PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
+            PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
         val p = try {
             @Suppress("DEPRECATION")
-            pm.getPackageInfo(
-                app.packageName,
-                PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
-                    PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
-                    PackageManager.GET_PROVIDERS
-            )
-        } catch (_: Exception) { null }
+            pm.getPackageArchiveInfo(app.apkPath, packageFlags)
+                ?: pm.getPackageInfo(app.packageName, packageFlags)
+        } catch (_: Exception) {
+            try {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(app.packageName, packageFlags)
+            } catch (_: Exception) { null }
+        }
         val entries = mutableListOf<String>()
         val fingerprints = mutableListOf<String>()
         val architecture = mutableListOf<String>()
@@ -1186,6 +1259,12 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Button(onClick = { refresh() }) { Text("Refresh apps") }
             OutlinedButton(onClick = { selected = null; report = ""; chatGptDossier = ""; dossierStatus = "Single-file dossier is generated after a successful scan."; status = "Select an app to scan." }) { Text("Home") }
         }
+        OutlinedButton(
+            onClick = { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
+            enabled = !apkImportBusy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (apkImportBusy) "Importing APK..." else "Import APK file (not installed)") }
+        Text(apkImportStatus, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
         Text(appListStatus, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { sourcePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
