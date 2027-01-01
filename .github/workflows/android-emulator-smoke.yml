@@ -38,6 +38,8 @@ jobs:
           unzip -q /tmp/gradle.zip -d /tmp
       - name: Launch Android emulator and run smoke tests
         uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 34
           target: default
