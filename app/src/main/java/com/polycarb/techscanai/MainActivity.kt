@@ -256,17 +256,14 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                             val (bytes, truncated) = stream.use {
                                 readSourceBounded(it, ExternalToolReportAnalyzer.MAX_FILE_BYTES)
                             }
-                            if (truncated) {
-                                inputs += ExternalToolInput(uri.lastPathSegment ?: "oversized-report", "application/octet-stream",
-                                    ByteArray(ExternalToolReportAnalyzer.MAX_FILE_BYTES + 1))
-                            } else if (total + bytes.size <= ExternalToolReportAnalyzer.MAX_TOTAL_BYTES) {
-                                total += bytes.size
-                                inputs += ExternalToolInput(uri.lastPathSegment?.substringAfterLast('/') ?: "external-report",
-                                    context.contentResolver.getType(uri) ?: "application/octet-stream", bytes)
-                            } else {
-                                inputs += ExternalToolInput(uri.lastPathSegment ?: "over-budget-report", "application/octet-stream",
-                                    ByteArray(ExternalToolReportAnalyzer.MAX_FILE_BYTES + 1))
-                            }
+                            val overBudget = total + bytes.size > ExternalToolReportAnalyzer.MAX_TOTAL_BYTES
+                            if (!overBudget) total += bytes.size
+                            inputs += ExternalToolInput(
+                                uri.lastPathSegment?.substringAfterLast('/') ?: "external-report",
+                                context.contentResolver.getType(uri) ?: "application/octet-stream",
+                                bytes,
+                                truncated || overBudget
+                            )
                         }
                         ExternalToolReportAnalyzer.importFiles(inputs, java.time.Instant.now().toString())
                     }
