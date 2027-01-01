@@ -2,6 +2,7 @@ package com.polycarb.techscanai
 
 import android.graphics.BitmapFactory
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
@@ -51,17 +52,23 @@ object ScreenshotOcrAnalyzer {
                 ?: return@withContext result("IMAGE_DECODE_FAILED", "Android could not decode the selected image.")
             try {
                 val input = InputImage.fromBitmap(bitmap, 0)
-                val latin = latinRecognizer.process(input).await()
-                val devanagari = devanagariRecognizer.process(input).await()
-                val formatted = OcrTextFormatter.format(latin.text, devanagari.text, MAX_TEXT_CHARS)
+                val latin: Text? = runCatching { latinRecognizer.process(input).await() }.getOrNull()
+                val devanagari: Text? = runCatching { devanagariRecognizer.process(input).await() }.getOrNull()
+                if (latin == null && devanagari == null) {
+                    return@withContext result("OCR_FAILED", "Both bundled on-device OCR recognizers failed to process this image.")
+                }
+                val formatted = OcrTextFormatter.format(latin?.text.orEmpty(), devanagari?.text.orEmpty(), MAX_TEXT_CHARS)
                 val safe = redactLikelyPersonalData(formatted.text)
-                val lines = latin.textBlocks.sumOf { block -> block.lines.size } +
-                    devanagari.textBlocks.sumOf { block -> block.lines.size }
+                val lines = (latin?.textBlocks?.sumOf { block -> block.lines.size } ?: 0) +
+                    (devanagari?.textBlocks?.sumOf { block -> block.lines.size } ?: 0)
+                val status = if (latin == null || devanagari == null) {
+                    "${formatted.status}_PARTIAL_RECOGNIZER_FAILURE"
+                } else formatted.status
                 ScreenshotOcrResult(
-                    status = formatted.status,
+                    status = status,
                     text = safe,
                     lineCount = lines,
-                    detail = "On-device ML Kit Latin and Devanagari OCR; image downsampled when required. Results from both recognizers are separately labelled; review for accuracy and private information."
+                    detail = "On-device ML Kit Latin and Devanagari OCR; image downsampled when required. Results from both recognizers are separately labelled; if a recognizer fails, available script output is retained. Review for accuracy and private information."
                 )
             } finally {
                 bitmap.recycle()
