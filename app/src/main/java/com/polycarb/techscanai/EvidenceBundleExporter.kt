@@ -31,7 +31,8 @@ object EvidenceBundleExporter {
         researchAnalysisReport: String = "",
         cleanRoomBrief: String = "",
         assetCollectionReport: String = "",
-        singleFileDossier: String = ""
+        singleFileDossier: String = "",
+        additionalScreenshots: List<ScreenshotEvidence> = emptyList()
     ): ByteArray {
         val files = linkedMapOf(
             "FINAL_CHATGPT_REPORT.txt" to report.toByteArray(Charsets.UTF_8),
@@ -50,6 +51,12 @@ object EvidenceBundleExporter {
             "screenshots/" + safeName + "." + extension
         }
         if (screenshot != null && screenshotPath != null) files[screenshotPath] = screenshot.bytes
+        val extraScreenshots = additionalScreenshots.distinctBy { it.sha256 }.filterNot { it.sha256 == screenshot?.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
+        extraScreenshots.forEachIndexed { index, shot ->
+            val ext = when (shot.mimeType.lowercase()) { "image/jpeg", "image/jpg" -> "jpg"; "image/webp" -> "webp"; else -> "png" }
+            val safe = shot.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(70).substringBeforeLast('.', shot.fileName).replace(Regex("\\.{2,}"), "_").trim('.').ifBlank { "screen" }
+            files["screenshots/batch-${index + 1}-${safe}.$ext"] = shot.bytes
+        }
         if (deepResearchPrompt.isNotBlank()) files["deep_research_prompt.txt"] = deepResearchPrompt.toByteArray(Charsets.UTF_8)
         if (sourceArchitectureReport.isNotBlank()) files["source_architecture_map.txt"] = sourceArchitectureReport.toByteArray(Charsets.UTF_8)
         if (researchAnalysisReport.isNotBlank()) files["research_gap_and_contradiction_review.txt"] = researchAnalysisReport.toByteArray(Charsets.UTF_8)
@@ -69,6 +76,10 @@ object EvidenceBundleExporter {
             .put("generated_at_utc", Instant.now().toString())
             .put("bundle_contents", manifestFiles)
             .put("manifest_hash_note", "manifest.json is intentionally excluded from its own file hash list.")
+            .put("screenshots", JSONArray((listOfNotNull(screenshot) + extraScreenshots).map { shot -> JSONObject()
+                .put("original_name", shot.fileName).put("mime_type", shot.mimeType).put("bytes", shot.bytes.size)
+                .put("sha256", sha256(shot.bytes)).put("added_at_utc", shot.addedAtUtc)
+                .put("interpretation", "Image bytes only; OCR and visual interpretation are not performed.") }))
             .put("screenshot", screenshot?.let {
                 JSONObject()
                     .put("included", true)
