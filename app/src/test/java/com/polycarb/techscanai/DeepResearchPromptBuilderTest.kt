@@ -35,6 +35,43 @@ class DeepResearchPromptBuilderTest {
     }
 
     @Test
+    fun includesGenreCandidateAndGameplayUnknownGapsFromEvidenceJson() {
+        val json = """{
+            "app":{"name":"Racing Sample","package":"com.example.racing","version":"1"},
+            "universal_app_profile":{
+                "primary_category":"RACING_GAME",
+                "classification_confidence":"MEDIUM",
+                "runtime_category_verified":false,
+                "expected_research_areas":["Track layout and checkpoints","Vehicle physics and collision"]
+            },
+            "gameplay_evidence_analysis":{
+                "schema_version":"1.1",
+                "game_category":"RACING_GAME",
+                "areas":[
+                    {"area":"Track layout and checkpoints","status":"UNKNOWN_GAP","observation_count":0,"independently_verified":false},
+                    {"area":"Vehicle physics and collision","status":"USER_REPORTED_OBSERVATIONS","observation_count":2,"independently_verified":false}
+                ]
+            }
+        }""".trimIndent()
+        val prompt = DeepResearchPromptBuilder.build("report", json, "", "")
+
+        assertTrue(prompt.contains("Category candidate: RACING_GAME"))
+        assertTrue(prompt.contains("Track layout and checkpoints"))
+        assertTrue(prompt.contains("Vehicle physics and collision"))
+        assertTrue(prompt.contains("UNKNOWN_GAP"))
+        assertTrue(prompt.contains("Genre classification is a heuristic candidate only"))
+        assertTrue(prompt.contains("independently verified=false"))
+    }
+
+    @Test
+    fun missingGenreMatrixIsExplicitlyUnknown() {
+        val prompt = DeepResearchPromptBuilder.build("report", "{}", "", "")
+
+        assertTrue(prompt.contains("UNKNOWN — no universal app/game research matrix"))
+        assertTrue(prompt.contains("UNKNOWN — no structured gameplay area matrix"))
+    }
+
+    @Test
     fun invalidJsonDoesNotCrashOrClaimValidation() {
         val prompt = DeepResearchPromptBuilder.build("report", "not-json", "observation", "note")
 
