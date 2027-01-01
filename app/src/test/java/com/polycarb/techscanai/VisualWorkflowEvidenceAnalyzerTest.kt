@@ -30,6 +30,15 @@ class VisualWorkflowEvidenceAnalyzerTest {
         assertFalse(result.json.getJSONArray("screens").getJSONObject(0).getBoolean("visual_confirmation"))
     }
 
+    @Test
+    fun usesOnlyExplicitDestinationScreenAsUserReported() {
+        val item = GameplayObservation(1, "Home", "Tap Play", "Game opens", "Game shown", "home.png", "Home and navigation", "Game")
+        val result = VisualWorkflowEvidenceAnalyzer.analyze(listOf(item), emptyList())
+        val transition = result.json.getJSONArray("transitions").getJSONObject(0)
+        assertEquals("Game", transition.getString("destination_screen"))
+        assertEquals("USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED", transition.getString("destination_status"))
+    }
+
     @Test fun boundsScreenshotsAndObservations() {
         val shots = (1..55).map { n -> val bytes = byteArrayOf(n.toByte()); ScreenshotEvidence("screen-$n.png", "image/png", bytes, EvidenceBundleExporter.sha256(bytes), "now") }
         val observations = (1..510).map { n -> observation("Screen $n", "Action", "") }
