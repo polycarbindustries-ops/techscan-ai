@@ -90,7 +90,7 @@ object GameplayEvidenceAnalyzer {
             }))
             .put("areas", JSONArray(byArea))
             .put("incomplete_line_numbers", JSONArray(incomplete))
-            .put("records_truncated", bounded.length < input.length || input.lineSequence().count() > MAX_RECORDS * 2)
+            .put("records_truncated", bounded.length < input.length || input.lineSequence().count { it.isNotBlank() && !it.trim().startsWith("#") && !it.trim().startsWith("screen |", true) } > MAX_RECORDS)
             .put("collected_at_utc", collectedAtUtc)
         val report = buildString {
             appendLine("TECHSCAN AI — GAMEPLAY EVIDENCE ANALYSIS")
