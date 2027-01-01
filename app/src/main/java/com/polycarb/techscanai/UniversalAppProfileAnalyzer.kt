@@ -48,7 +48,7 @@ object UniversalAppProfileAnalyzer {
     private data class Domain(val name: String, val keywords: List<String>, val areas: List<String>)
 
     private val domains = listOf(
-        Domain("GAME", listOf("game", "unity", "unreal", "godot", "player", "level", "score", "match", "leaderboard", "lobby", "gameplay", "sprite", "puzzle", "arcade", "board"), listOf(
+        Domain("GAME", listOf("game", "unity", "unreal", "godot", "level", "leaderboard", "lobby", "gameplay", "sprite", "arcade"), listOf(
             "Game genre, modes and session lifecycle", "World, board, map and camera", "Characters, entities, objects and abilities",
             "Player count, teams and opponent behavior", "Controls, gestures and input mapping", "Rules, mechanics and state machine",
             "Level design, difficulty and progression", "Scoring, rewards, inventory and economy", "Win, loss, draw, pause and restart",
@@ -132,15 +132,18 @@ object UniversalAppProfileAnalyzer {
         val corpus = (listOf(appName, packageName) + permissions + apkPaths + sdkClues + codeClues +
             listOf(observations, notes, sourceSummary)).joinToString("\n").take(MAX_CORPUS_CHARS).lowercase()
         val scored = domains.map { domain ->
-            val hits = domain.keywords.filter { corpus.contains(it) }
+            val hits = domain.keywords.filter { keyword ->
+                Regex("(?<![a-z0-9])" + Regex.escape(keyword) + "(?![a-z0-9])").containsMatchIn(corpus)
+            }
             domain to hits
         }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.size }
         val primary = scored.firstOrNull()
         val secondary = scored.drop(1).take(4)
         val gameHits = scored.filter { it.first.name == "GAME" || it.first.name == "PUZZLE_GAME" }
+        val puzzleCandidate = scored.firstOrNull { it.first.name == "PUZZLE_GAME" }
         val primaryName = when {
             primary == null -> "GENERAL_OR_UNCLASSIFIED"
-            primary.first.name == "PUZZLE_GAME" && gameHits.any { it.first.name == "GAME" } -> "PUZZLE_GAME"
+            puzzleCandidate != null && puzzleCandidate.second.size >= 2 -> "PUZZLE_GAME"
             else -> primary.first.name
         }
         val primaryHits = scored.firstOrNull { it.first.name == primaryName }?.second.orEmpty()
