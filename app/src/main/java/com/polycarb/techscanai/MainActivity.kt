@@ -588,6 +588,42 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         binaryInventory.artifacts.take(150).forEachIndexed { index, item ->
             addLedger("BIN-${index + 1}", "DEX and native code clues", "Binary artifact observed: ${item.kind} ${item.entryPath}", "VERIFIED", item.apkRole, item.entryPath, "Bounded APK binary inventory", "HIGH", "Inventory does not recover original source code.")
         }
+        elfAnalysis.libraries.take(24).forEachIndexed { index, lib ->
+            addLedger(
+                "ELF-${index + 1}", "DEX and native code clues",
+                "Native ELF library observed: ${lib.path}; ABI/machine=${lib.machine}; class=${lib.elfClass}; endian=${lib.endian}; sections=${lib.sectionHeaders}; bounded_symbols=${lib.symbols.size}; dependencies=${lib.dependencies.size}; parse_status=${lib.status}; SHA-256=${lib.sha256}",
+                "VERIFIED", "Installed APK ZIP container", "${lib.apkRole}:${lib.path}",
+                "Bounded read-only ELF header, section, symbol-name and dynamic-dependency parsing", "HIGH",
+                "This verifies the inspected library bytes and parsed metadata only; it does not prove the library loads, executes, or implements a particular game feature. No native disassembly or execution was performed."
+            )
+        }
+        if (elfAnalysis.libraries.isEmpty()) {
+            addLedger(
+                "ELF-UNKNOWN", "DEX and native code clues",
+                "No native ELF library was successfully parsed within the bounded APK inspection.",
+                "UNKNOWN", "Bounded APK ELF analyzer", "lib/**/*.so",
+                "Read-only ELF signature and structure inspection", "NOT_RATED",
+                "No parsed library does not prove the game has no native code; unsupported, packed, split, oversized or malformed content may remain."
+            )
+        }
+        dexCallReferences.edges.take(250).forEachIndexed { index, edge ->
+            addLedger(
+                "DEX-REF-${index + 1}", "DEX and native code clues",
+                "Encoded method invocation reference: ${edge.caller} -> ${edge.callee} [${edge.opcode}] at code-unit offset ${edge.codeOffset}.",
+                "PROBABLE", "Bounded static DEX invoke-reference index", "${edge.dexPath}:${edge.codeOffset}",
+                "Static DEX instruction reference parsing", "LOW",
+                "STATIC_REFERENCE_NOT_RUNTIME_PROOF: this encoded reference does not establish runtime execution, dynamic dispatch target, reachability, or a complete call graph."
+            )
+        }
+        if (dexCallReferences.edges.isEmpty()) {
+            addLedger(
+                "DEX-REF-UNKNOWN", "DEX and native code clues",
+                "No explicit DEX method-invocation references were recovered within the bounded static inspection.",
+                "UNKNOWN", "Bounded static DEX invoke-reference index", "classes*.dex",
+                "Read-only DEX instruction reference parsing", "NOT_RATED",
+                "This does not prove the application has no method calls; DEX files may be absent, unsupported, truncated, obfuscated or beyond inspection bounds."
+            )
+        }
         if (sourceReport.isNotBlank()) {
             addLedger("SRC-IMPORT", "Authorized source project", "User-selected source project was imported and statically inspected.", "VERIFIED", "User-selected file", "Source analysis report", "Offline bounded source analysis", "HIGH", "Imported source is not cryptographically linked to the installed APK.")
             addLedger("DEP-STATIC", "Dependencies and licences", "Static dependency manifest inventory is included; dependency licence rights were not audited.", "PROBABLE", "User-selected source project", "Dependency manifest inventory", "Bounded text-pattern extraction", "MEDIUM", "No dependency resolution, licence review or vulnerability database check.")
