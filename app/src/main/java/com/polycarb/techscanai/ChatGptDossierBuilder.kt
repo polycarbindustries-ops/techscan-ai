@@ -47,7 +47,7 @@ object ChatGptDossierBuilder {
         // Require the technical indexes that make this a useful APK-first handoff.
         listOf(
             "package_metadata", "apk_inventory", "apk_readable_asset_index",
-            "visual_asset_collection", "binary_inventory", "dex_disassembly",
+            "visual_asset_collection", "binary_inventory", "dex_disassembly", "dex_call_references",
             "native_elf_analysis", "code_string_analysis", "android_binary_xml",
             "android_resource_table", "permission_risk_analysis", "server_intelligence",
             "authorized_server_evidence"

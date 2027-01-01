@@ -545,6 +545,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val serverIntelligence = ServerIntelligenceAnalyzer.analyze(codeClues.clues)
         latestServerIntelligence = serverIntelligence
         val dexDisassembly = ApkDexDisassembler.analyze(app.apkPath, app.splitApkPaths)
+        val dexCallReferences = DexCallReferenceAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val permissionRisk = PermissionRiskAnalyzer.analyze(app.permissions, dexDisassembly.report)
         val binaryXmlAnalysis = AndroidBinaryXmlAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val resourceTableAnalysis = AndroidResourceTableAnalyzer.analyze(app.apkPath, app.splitApkPaths)
@@ -703,6 +704,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("Readable APK assets: ${formatCount(readableAssetAnalysis.files.size)} files, ${formatCount(readableAssetAnalysis.skipped)} skipped — COMPLETED")
             appendLine("DEX/native inventory: ${formatCount(binaryInventory.dexCount)} DEX, ${formatCount(binaryInventory.nativeCount)} native libraries, ${formatCount(binaryInventory.skipped)} skipped — COMPLETED")
             appendLine("DEX listing: ${formatCount(dexDisassembly.classesRead)} classes, ${formatCount(dexDisassembly.methodsRead)} methods, ${formatCount(dexDisassembly.instructionsRead)} instructions, ${formatCount(dexDisassembly.skipped)} skipped — COMPLETED")
+            appendLine("DEX static invoke references: ${formatCount(dexCallReferences.edges.size)} edges across ${formatCount(dexCallReferences.methodsInspected)} methods; skipped ${formatCount(dexCallReferences.skipped)}; truncated=${dexCallReferences.truncated}")
             appendLine("Server intelligence: ${formatCount(serverIntelligence.endpoints.size)} endpoint candidates, ${formatCount(serverIntelligence.domains.size)} domains, ${formatCount(serverIntelligence.gameBackendSignals.size)} game-backend indicators — PASSIVE STATIC ONLY")
             appendLine("Binary XML: ${formatCount(binaryXmlAnalysis.files.size)} files, ${formatCount(binaryXmlAnalysis.skipped)} skipped — COMPLETED")
             appendLine("Resource table: ${formatCount(resourceTableAnalysis.files.size)} ${if (resourceTableAnalysis.files.size == 1) "file" else "files"}, ${formatCount(resourceTableAnalysis.skipped)} skipped — COMPLETED")
@@ -717,6 +719,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             ResearchStage("Readable APK text assets", if (readableAssetAnalysis.skipped > 0 || readableAssetAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", readableAssetAnalysis.files.size, readableAssetAnalysis.skipped, "Bounded text extraction."),
             ResearchStage("DEX and native inventory", if (binaryInventory.skipped > 0) "PARTIAL" else "COMPLETED", binaryInventory.dexCount + binaryInventory.nativeCount, binaryInventory.skipped, "Inventory is not source recovery."),
             ResearchStage("DEX structure listing", if (dexDisassembly.skipped > 0 || dexDisassembly.truncated) "PARTIAL" else "COMPLETED", dexDisassembly.classesRead + dexDisassembly.methodsRead, dexDisassembly.skipped, "Bounded metadata/opcode listing."),
+            ResearchStage("DEX static invoke-reference index", if (dexCallReferences.truncated || dexCallReferences.skipped > 0) "PARTIAL" else "COMPLETED", dexCallReferences.edges.size, dexCallReferences.skipped, "Encoded invoke references only; not runtime execution or a complete call graph."),
             ResearchStage("Permission and sensitive API risk map", "COMPLETED", permissionRisk.findings.size, detail = "Declared capabilities and static API tokens only; no runtime-use inference."),
             ResearchStage("Passive APK server intelligence", "COMPLETED", serverIntelligence.endpoints.size + serverIntelligence.domains.size, detail = "Static URL/domain/provider/game-backend clues only; no DNS lookup, network request, private endpoint probing or runtime traffic capture."),
             ResearchStage("IL2CPP metadata header", when { il2cppMetadata.status == "NOT_FOUND" -> "NOT_APPLICABLE"; il2cppMetadata.status == "PARTIAL" -> "PARTIAL"; il2cppMetadata.status == "COMPLETED" -> "COMPLETED"; else -> "UNKNOWN" }, il2cppMetadata.filesFound, detail = "Bounded header validation only; no metadata table or code reconstruction."),
@@ -794,6 +797,9 @@ ${serverIntelligence.report}
 
 [DEX STRUCTURE AND BOUNDED SMALI-LIKE LISTING]
 ${dexDisassembly.report}
+
+[STATIC DEX CALL-REFERENCE INDEX]
+${dexCallReferences.report}
 
 [ANDROID BINARY XML — DECODED STRUCTURE]
 ${binaryXmlAnalysis.report}
@@ -1017,6 +1023,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("skipped", dexDisassembly.skipped)
                 .put("truncated", dexDisassembly.truncated)
                 .put("report", dexDisassembly.report))
+            .put("dex_call_references", dexCallReferences.json)
             .put("android_resource_table", JSONObject()
                 .put("containers_inspected", resourceTableAnalysis.containersInspected)
                 .put("skipped", resourceTableAnalysis.skipped)
