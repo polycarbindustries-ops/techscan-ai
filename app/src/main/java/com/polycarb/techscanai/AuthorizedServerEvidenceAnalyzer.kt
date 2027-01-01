@@ -61,9 +61,8 @@ object AuthorizedServerEvidenceAnalyzer {
                 total += bytes.size
                 val raw = String(bytes, Charsets.UTF_8).take(MAX_TEXT_CHARS)
                 val ext = name.substringAfterLast('.', "").lowercase()
-                val structured = if (ext == "json" || input.mimeType.contains("json", true)) {
-                    runCatching { JSONObject(raw) }.getOrNull()
-                } else null
+                val expectsJson = ext == "json" || input.mimeType.contains("json", true)
+                val structured = if (expectsJson) runCatching { JSONObject(raw) }.getOrNull() else null
                 val urls = linkedSetOf<String>()
                 val hosts = linkedSetOf<String>()
                 val tls = linkedSetOf<String>()
@@ -79,6 +78,7 @@ object AuthorizedServerEvidenceAnalyzer {
                 val safePreview = redact(raw).take(2500)
                 val status = when {
                     structured != null -> "JSON_PARSED_SUPPLIED_EVIDENCE"
+                    expectsJson -> "JSON_PARSE_FAILED"
                     raw.isNotBlank() -> "TEXT_PARSED_SUPPLIED_EVIDENCE"
                     else -> "EMPTY_CONTENT"
                 }
@@ -92,7 +92,7 @@ object AuthorizedServerEvidenceAnalyzer {
                     .put("candidate_hosts", JSONArray(hosts.take(MAX_RECORDS)))
                     .put("tls_summary_lines", JSONArray(tls.take(100)))
                     .put("redacted_preview", safePreview)
-                    .put("warning", "Source origin, scope, timestamp and factual accuracy are not independently verified; credentials are redacted.")
+                    .put("warning", (if (expectsJson && structured == null) "JSON syntax was not parsed. " else "") + (if (raw.length >= MAX_TEXT_CHARS) "Text preview/analysis was bounded. " else "") + "Source origin, scope, timestamp and factual accuracy are not independently verified; credentials are redacted.")
                 )
                 evidenceHosts.addAll(hosts)
                 accepted++
