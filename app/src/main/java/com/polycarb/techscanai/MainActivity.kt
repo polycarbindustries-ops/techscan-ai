@@ -686,6 +686,9 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             )
         }
 
+        val visualEvidenceForLedger = (listOfNotNull(screenshotEvidence) + screenshotEvidenceList)
+            .distinctBy { it.sha256 }
+        ledgerEntries.addAll(ScreenshotEvidenceLedgerMapper.toEntries(visualEvidenceForLedger))
         val ledger = EvidenceLedgerBuilder.build(ledgerEntries)
         val contradictionReviewReport = EvidenceContradictionAnalyzer.buildReport(ledger.entries)
         val verifiedEvidenceCount = ledger.entries.count { it.label == "VERIFIED" }
