@@ -173,15 +173,18 @@ object UniversalAppProfileAnalyzer {
             domain to hits
         }.filter { it.second.isNotEmpty() }.sortedByDescending { it.second.size }
         val primary = scored.firstOrNull()
-        val secondary = scored.drop(1).take(4)
-        val gameHits = scored.filter { it.first.name == "GAME" || it.first.name == "PUZZLE_GAME" }
         val puzzleCandidate = scored.firstOrNull { it.first.name == "PUZZLE_GAME" }
         val genreCandidates = setOf("STRATEGY_GAME", "BOARD_CARD_GAME", "RACING_GAME", "SPORTS_GAME", "SIMULATION_GAME", "RPG_GAME", "ARCADE_GAME")
         val specificGenre = scored.firstOrNull { it.first.name in genreCandidates }
+        val secondary = scored.filter { it.first.name != (specificGenre?.first?.name ?: puzzleCandidate?.first?.name ?: primary?.first?.name) }.take(4)
+        // Prefer an explicit/specific game genre over broad puzzle keywords.
+        // Ludo and similar board games often contain generic "tile", "grid" or
+        // "puzzle" strings in bundled resources; those must not override the
+        // stronger board/card identity signal.
         val primaryName = when {
-            primary == null -> "GENERAL_OR_UNCLASSIFIED"
-            puzzleCandidate != null && puzzleCandidate.second.size >= 2 -> "PUZZLE_GAME"
             specificGenre != null -> specificGenre.first.name
+            puzzleCandidate != null && puzzleCandidate.second.size >= 2 -> "PUZZLE_GAME"
+            primary == null -> "GENERAL_OR_UNCLASSIFIED"
             else -> primary.first.name
         }
         val primaryHits = scored.firstOrNull { it.first.name == primaryName }?.second.orEmpty()
@@ -191,7 +194,8 @@ object UniversalAppProfileAnalyzer {
             else -> "LOW"
         }
         val signals = scored.flatMap { (domain, hits) -> hits.map { "${domain.name}: $it" } }.distinct().take(MAX_SIGNALS)
-        val selectedDomains = scored.take(3).map { it.first }
+        val selectedDomains = (listOfNotNull(scored.firstOrNull { it.first.name == primaryName }?.first) +
+            scored.map { it.first }.filter { it.name != primaryName }).distinct().take(3)
         val expected = (commonAreas + selectedDomains.flatMap { it.areas }).distinct().take(100)
         val domainJson = JSONArray(scored.map { (domain, hits) ->
             JSONObject().put("category", domain.name).put("keyword_hits", JSONArray(hits))
