@@ -27,6 +27,7 @@ object FinalReportValidator {
         "Unknowns and evidence gaps",
         "STRUCTURED GAMEPLAY EVIDENCE ANALYSIS",
         "UNIVERSAL APP & GAME INTELLIGENCE PROFILE",
+        "EXTERNAL ANALYSIS TOOL REPORT IMPORT",
         "CHATGPT ONE-PASS RECONSTRUCTION AND BUILD DIRECTIVE",
         "MANUAL OBSERVATIONS"
     )
@@ -45,7 +46,7 @@ object FinalReportValidator {
         checks.add(ReportCheck("Supporting JSON parses", jsonValid, if (jsonValid) "Valid JSON object" else "JSON parse failed"))
         val requiredJsonKeys = listOf(
             "schema_version", "collected_at_utc", "app", "permissions",
-            "gameplay_evidence_analysis", "universal_app_profile",
+            "gameplay_evidence_analysis", "universal_app_profile", "external_tool_reports",
             "evidence_coverage", "unity_structure", "research_completeness", "full_text_report"
         )
         val missingJsonKeys = requiredJsonKeys.filter { evidenceObject?.has(it) != true || evidenceObject?.isNull(it) != false }
@@ -74,6 +75,10 @@ object FinalReportValidator {
             universalProfile.optJSONArray("matched_signals") != null
         checks.add(ReportCheck("Universal app intelligence profile", universalProfileValid,
             if (universalProfileValid) "Category candidates and adaptive research matrix are present" else "Universal app profile is missing or malformed"))
+        val externalReports = evidenceObject?.optJSONObject("external_tool_reports")
+        val externalReportsValid = externalReports != null && externalReports.optJSONArray("records") != null && externalReports.has("all_claims_verified") && !externalReports.optBoolean("all_claims_verified", true)
+        checks.add(ReportCheck("External analysis report imports", externalReportsValid,
+            if (externalReportsValid) "Imported reports retain provenance and unverified claim status" else "External report import object is missing or malformed"))
         val completenessObject = evidenceObject?.optJSONObject("research_completeness")
         val completenessValid = completenessObject != null &&
             completenessObject.optJSONObject("evidence_records") != null &&

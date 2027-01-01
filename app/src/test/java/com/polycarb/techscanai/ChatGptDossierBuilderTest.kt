@@ -15,6 +15,7 @@ class ChatGptDossierBuilderTest {
         .put("research_completeness", JSONObject().put("evidence_records", JSONObject()))
         .put("gameplay_evidence_analysis", JSONObject().put("observations", org.json.JSONArray()))
         .put("universal_app_profile", JSONObject().put("primary_category", "GAME").put("expected_research_areas", org.json.JSONArray()).put("matched_signals", org.json.JSONArray()))
+        .put("external_tool_reports", JSONObject().put("records", org.json.JSONArray()).put("all_claims_verified", false))
         .put("full_text_report", "Readable report")
         .toString(2)
 

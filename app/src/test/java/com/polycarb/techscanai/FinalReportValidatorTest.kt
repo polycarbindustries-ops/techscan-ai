@@ -18,6 +18,7 @@ class FinalReportValidatorTest {
             "permissions":[],
             "gameplay_evidence_analysis":{},
             "universal_app_profile":{"primary_category":"GENERAL_OR_UNCLASSIFIED","expected_research_areas":[],"matched_signals":[]},
+            "external_tool_reports":{"records":[],"all_claims_verified":false},
             "evidence_coverage":{"score":0},
             "unity_structure":{"engine_fingerprint_status":"NO_KNOWN_UNITY_PATHS_FOUND","indicator_paths":[],"managed_assembly_paths":[]},
             "research_completeness":{"evidence_records":{},"quality_review":{},"analyzer_execution":{},"research_areas":[]},
