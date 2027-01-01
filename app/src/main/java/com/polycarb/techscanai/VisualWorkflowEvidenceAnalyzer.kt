@@ -31,10 +31,12 @@ object VisualWorkflowEvidenceAnalyzer {
         }
         val shotJson = shots.map { shot ->
             val metadata = ScreenshotMetadataAnalyzer.analyze(shot.bytes, shot.mimeType)
+            val pixelFingerprint = ScreenshotPixelAnalyzer.analyze(shot.bytes)
             JSONObject().put("file_name", shot.fileName)
                 .put("mime_type", shot.mimeType).put("bytes", shot.bytes.size).put("sha256", shot.sha256)
                 .put("added_at_utc", shot.addedAtUtc).put("image_header_analysis", metadata.toJson())
-                .put("visual_interpretation", "NOT_PERFORMED")
+                .put("pixel_fingerprint", pixelFingerprint.toJson())
+                .put("visual_interpretation", "SEMANTIC_INTERPRETATION_NOT_PERFORMED")
                 .put("ocr_status", shot.ocrStatus).put("ocr_text", shot.ocrText).put("ocr_line_count", shot.ocrLineCount).put("status", "USER_SELECTED_IMAGE_WITH_ON_DEVICE_OCR")
         }
         val duplicateGroups = shots.groupBy { it.sha256.lowercase() }.values
@@ -50,6 +52,7 @@ object VisualWorkflowEvidenceAnalyzer {
             .put("transitions", JSONArray(transitions)).put("screenshots", JSONArray(shotJson))
             .put("screenshot_duplicate_groups", JSONArray(duplicateGroups))
             .put("screenshot_header_analysis", "PNG/JPEG/GIF/WEBP/BMP container dimensions and signature parsed from headers")
+            .put("pixel_analysis", "Bounded local luminance statistics, coarse 4x4 brightness grid and 64-bit difference hash; semantic interpretation is not performed")
             .put("ocr_engine", "Google ML Kit bundled Latin text recognizer; on-device processing; no image upload")
             .put("screen_count", screens.size).put("transition_count", transitions.size)
             .put("linked_observation_count", linked).put("unlinked_observation_count", transitions.size - linked)
@@ -81,6 +84,7 @@ object VisualWorkflowEvidenceAnalyzer {
                 val dimensions = if (meta.isNull("width") || meta.isNull("height")) "UNKNOWN" else "${meta.getInt("width")}x${meta.getInt("height")}"
                 appendLine("- ${item.getString("file_name")} | ${item.getString("mime_type")} | ${item.getInt("bytes")} bytes | SHA-256 ${item.getString("sha256")}")
                 appendLine("  Header: ${meta.getString("format")} | $dimensions | ${meta.getString("status")}")
+                appendLine("  Pixel statistics: ${item.getJSONObject("pixel_fingerprint").optString("status", "NOT_RUN")} | dHash=${item.getJSONObject("pixel_fingerprint").optString("difference_hash_64", "UNAVAILABLE")}")
                 appendLine("  OCR: ${item.optString("ocr_status", "NOT_RUN")} | lines=${item.optInt("ocr_line_count", 0)}")
                 val extracted = item.optString("ocr_text", "")
                 if (extracted.isNotBlank()) appendLine("  Extracted text (redacted preview): ${extracted.take(1200).replace("\n", " | ")}")
@@ -89,7 +93,7 @@ object VisualWorkflowEvidenceAnalyzer {
             appendLine("\n[LIMITATIONS]")
             appendLine("A filename match links a user-entered reference to an imported file; it does not prove the image depicts the claimed screen or action.")
             appendLine("Destination screens are populated only from the optional sixth user-entered field; they remain user-reported, not independently verified.")
-            appendLine("PNG/JPEG/GIF/WEBP/BMP dimensions and container signatures are inspected from headers only. Pixel content is processed locally by bundled ML Kit OCR only; no image upload occurs. OCR can be inaccurate and may miss text. Extracted text is bounded and common email/phone/token patterns are redacted; review before sharing. No navigation automation, target-app interaction or private server inspection is performed.\nByte-identical hashes identify exact duplicate files only; they do not identify visually similar images.")
+            appendLine("PNG/JPEG/GIF/WEBP/BMP dimensions and container signatures are inspected from headers. Pixel analysis computes bounded local luminance statistics, a coarse brightness grid and a 64-bit difference hash; it does not classify screens, recognize objects or establish gameplay meaning. Similarity hashes are heuristic and must be reviewed. Pixel samples are not exported. OCR runs locally using bundled ML Kit; no image upload occurs. OCR can be inaccurate and may miss text. Extracted text is bounded and common email/phone/token patterns are redacted; review before sharing. No navigation automation, target-app interaction or private server inspection is performed.\nByte-identical hashes identify exact duplicate files only.")
         }
         return VisualWorkflowEvidenceResult(report, json, screens.size, linked, transitions.size - linked)
     }
