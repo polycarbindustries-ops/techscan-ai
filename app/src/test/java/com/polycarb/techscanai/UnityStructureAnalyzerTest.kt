@@ -48,6 +48,26 @@ class UnityStructureAnalyzerTest {
         } finally { file.delete() }
     }
 
+    @Test fun inventoriesUnityConfigAndAssetBundlePathsWithoutClaimingTheyWereParsed() {
+        val file = apk(
+            "assets/bin/Data/ScriptingAssemblies.json",
+            "assets/bin/Data/RuntimeInitializeOnLoads.json",
+            "assets/bin/Data/boot.config",
+            "assets/config/localAdConfig.json",
+            "assets/config/test.json",
+            "assets/gameresources/blockboard_normal.ab"
+        )
+        try {
+            val result = UnityStructureAnalyzer.analyze(file.absolutePath)
+            val root = org.json.JSONObject(result.json)
+            assertEquals(5, root.getJSONArray("unity_configuration_paths").length())
+            assertEquals(1, root.getJSONArray("asset_bundle_paths").length())
+            assertEquals("NOT_PERFORMED_INVENTORY_ONLY", root.getString("semantic_parsing_status"))
+            assertTrue(result.report.contains("content parsing NOT_PERFORMED"))
+            assertTrue(result.report.contains("bundle parsing NOT_PERFORMED"))
+        } finally { file.delete() }
+    }
+
     @Test fun noKnownPathsIsNotProofUnityIsAbsent() {
         val file = apk("assets/image.png")
         try {
