@@ -23,8 +23,8 @@ object VisualWorkflowEvidenceAnalyzer {
             JSONObject().put("transition_id", "OBS-${index + 1}")
                 .put("from_screen", item.screen).put("action", item.action)
                 .put("expected_result", item.expected).put("observed_result", item.observed)
-                .put("destination_screen", JSONObject.NULL)
-                .put("destination_status", "UNKNOWN_NOT_EXPLICITLY_RECORDED")
+                .put("destination_screen", item.destinationScreen.ifBlank { JSONObject.NULL })
+                .put("destination_status", if (item.destinationScreen.isBlank()) "UNKNOWN_NOT_EXPLICITLY_RECORDED" else "USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED")
                 .put("evidence_reference", ref.ifBlank { JSONObject.NULL })
                 .put("matched_screenshot", match?.fileName ?: JSONObject.NULL)
                 .put("status", "USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED")
@@ -57,7 +57,7 @@ object VisualWorkflowEvidenceAnalyzer {
                 appendLine("- ${item.getString("from_screen")} | ${item.getString("action")}")
                 appendLine("  Expected: ${item.getString("expected_result")}")
                 appendLine("  Observed: ${item.getString("observed_result")}")
-                appendLine("  Destination screen: UNKNOWN — not explicitly recorded")
+                appendLine("  Destination screen: ${item.destinationScreen.ifBlank { "UNKNOWN — not explicitly recorded" }}")
                 appendLine("  Screenshot match: ${if (item.isNull("matched_screenshot")) "NONE" else item.getString("matched_screenshot")}")
             }
             appendLine("\n[SCREENSHOT BYTE INVENTORY]")
@@ -65,7 +65,7 @@ object VisualWorkflowEvidenceAnalyzer {
             shots.forEach { shot -> appendLine("- ${shot.fileName} | ${shot.mimeType} | ${shot.bytes.size} bytes | SHA-256 ${shot.sha256}\n  OCR / visual interpretation: NOT PERFORMED") }
             appendLine("\n[LIMITATIONS]")
             appendLine("A filename match links a user-entered reference to an imported file; it does not prove the image depicts the claimed screen or action.")
-            appendLine("No destination screen is inferred from action wording. Record the destination explicitly to establish a transition.")
+            appendLine("Destination screens are populated only from the optional sixth user-entered field; they remain user-reported, not independently verified.")
             appendLine("Review and redact screenshots before sharing. No OCR, navigation automation, target-app interaction or private server inspection is performed.")
         }
         return VisualWorkflowEvidenceResult(report, json, screens.size, linked, transitions.size - linked)
