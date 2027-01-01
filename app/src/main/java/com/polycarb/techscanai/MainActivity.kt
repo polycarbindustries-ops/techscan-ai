@@ -477,6 +477,11 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         }
 
         val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        // Automatically collect bounded, read-only visual asset evidence during every scan.
+        // Unknown-rights files remain quarantined and are never approved for reuse.
+        val automaticAssetCollection = ApkVisualAssetCollector.collect(app.apkPath, app.splitApkPaths)
+        assetCollection = automaticAssetCollection
+        assetStatus = "Automatic scan collection: ${automaticAssetCollection.assets.size} assets • ${automaticAssetCollection.skipped} skipped • ${automaticAssetCollection.duplicates} duplicates. Unknown-rights files remain quarantined."
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
@@ -1175,30 +1180,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             ) {
                 Text(if (isScanning) "Scanning technical evidence..." else "Scan technical evidence")
             }
-            OutlinedButton(onClick = {
-                val target = selected!!
-                assetCollecting = true
-                assetStatus = "Collecting supported visual assets locally..."
-                scope.launch(Dispatchers.IO) {
-                    try {
-                        val result = ApkVisualAssetCollector.collect(target.apkPath, target.splitApkPaths)
-                        withContext(Dispatchers.Main) {
-                            assetCollection = result
-                            assetStatus = "Collected ${result.assets.size} assets • ${result.skipped} skipped • ${result.duplicates} duplicates. Assets with unknown rights remain quarantined."
-                            if (report.isNotBlank()) report += "\n\n" + result.report
-                            assetCollecting = false
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            assetStatus = "Asset collection failed: " + e.javaClass.simpleName
-                            assetCollecting = false
-                        }
-                    }
-                }
-            }, enabled = !assetCollecting, modifier = Modifier.fillMaxWidth()) {
-                Text(if (assetCollecting) "Collecting assets..." else "Collect visual assets")
-            }
-            Text("Supported: GLB, GLTF, images, and KTX. After collection, run Scan again to refresh the evidence ledger and final report.", style = MaterialTheme.typography.bodySmall)
+            Text("Visual asset collection now runs automatically during Scan. Supported: GLB, GLTF, images, and KTX; unknown-rights files stay quarantined and are not approved for reuse.", style = MaterialTheme.typography.bodySmall)
             Text(assetStatus, style = MaterialTheme.typography.bodySmall)
             if (assetCollection != null) {
                 OutlinedButton(onClick = { onExportAssetZip(assetCollection!!.archive) }, modifier = Modifier.fillMaxWidth()) {
