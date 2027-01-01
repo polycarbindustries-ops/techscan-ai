@@ -39,6 +39,29 @@ class VisualWorkflowEvidenceAnalyzerTest {
         assertEquals("USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED", transition.getString("destination_status"))
     }
 
+
+    @Test fun includesScreenshotHeaderDimensionsAndExactDuplicateGroups() {
+        val bytes = ByteArray(24)
+        byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a).copyInto(bytes)
+        "IHDR".toByteArray().copyInto(bytes, 12)
+        bytes[18] = 0x02
+        bytes[23] = 0x03
+        val sha = EvidenceBundleExporter.sha256(bytes)
+        val shots = listOf(
+            ScreenshotEvidence("a.png", "image/png", bytes, sha, "now"),
+            ScreenshotEvidence("copy.png", "image/png", bytes.copyOf(), sha, "now")
+        )
+        val result = VisualWorkflowEvidenceAnalyzer.analyze(emptyList(), shots)
+        val first = result.json.getJSONArray("screenshots").getJSONObject(0)
+        val meta = first.getJSONObject("image_header_analysis")
+        assertEquals("PNG", meta.getString("format"))
+        assertEquals(512, meta.getInt("width"))
+        assertEquals(3, meta.getInt("height"))
+        assertEquals(1, result.json.getJSONArray("screenshot_duplicate_groups").length())
+        assertEquals(2, result.json.getJSONArray("screenshot_duplicate_groups").getJSONObject(0).getInt("count"))
+        assertEquals("NOT_AVAILABLE", first.getString("ocr_status"))
+    }
+
     @Test fun boundsScreenshotsAndObservations() {
         val shots = (1..55).map { n -> val bytes = byteArrayOf(n.toByte()); ScreenshotEvidence("screen-$n.png", "image/png", bytes, EvidenceBundleExporter.sha256(bytes), "now") }
         val observations = (1..510).map { n -> observation("Screen $n", "Action", "") }

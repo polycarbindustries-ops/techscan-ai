@@ -421,6 +421,16 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     }
 
     fun scan(app: InstalledApp) {
+        val authorization = CentralAuditAuthority.resolveAndVerify(app.packageName, app.version)
+            .getOrElse { error ->
+                status = "Audit blocked by central owner authority: ${error.message ?: "authorization unavailable"}"
+                return
+            }
+        if (!authorization.allows(AuditScope.STATIC_APK_ANALYSIS, app.packageName, app.version)) {
+            status = "Audit blocked: selected target is outside the recorded authorization scope."
+            return
+        }
+        status = "Owner authority accepted for ${app.packageName} v${app.version}; local static audit starting."
         val p = try {
             @Suppress("DEPRECATION")
             pm.getPackageInfo(
