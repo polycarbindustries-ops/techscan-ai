@@ -502,6 +502,19 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         }
         val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt)
         ledgerEntries.addAll(gameplayEvidence.ledgerEntries)
+        externalToolImport.records.forEachIndexed { index, item ->
+            addLedger(
+                "EXT-${index + 1}",
+                "External analysis report",
+                "External report imported: ${item.fileName}; tool candidate=${item.detectedTool}; parser status=${item.status}.",
+                "UNKNOWN",
+                "User-selected external report",
+                "${item.fileName} | SHA-256 ${item.sha256}",
+                "Bounded TXT/CSV/JSON/ZIP data parser",
+                "NOT_RATED",
+                "External claims are not independently verified. Hash proves byte identity only, not report authenticity or factual accuracy."
+            )
+        }
         val universalProfile = UniversalAppProfileAnalyzer.analyze(
             app.label, app.packageName, app.permissions, entries.distinct(),
             fingerprints + architecture, codeClues.clues.map { it.value },
