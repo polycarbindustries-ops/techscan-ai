@@ -1136,8 +1136,23 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text("Import reviewed screenshot")
         }
         Text(screenshotStatus, style = MaterialTheme.typography.bodySmall)
+        screenshotEvidence?.takeIf { it.ocrText.isNotBlank() }?.let { shot ->
+            Text("OCR TEXT REVIEW — ${shot.fileName}", style = MaterialTheme.typography.labelLarge)
+            Text(shot.ocrText.take(2_000), style = MaterialTheme.typography.bodySmall, maxLines = 14)
+            Text("Check names, numbers and game labels manually; OCR may be inaccurate.", style = MaterialTheme.typography.bodySmall)
+        }
         OutlinedButton(onClick = { screenshotBatchPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) { Text("Import multiple screen screenshots (up to 50)") }
         Text(screenshotBatchStatus, style = MaterialTheme.typography.bodySmall)
+        val reviewableOcr = screenshotEvidenceList.filter { it.ocrText.isNotBlank() }
+        if (reviewableOcr.isNotEmpty()) {
+            Text("OCR REVIEW — ${reviewableOcr.size} screenshot/video-frame record(s)", style = MaterialTheme.typography.labelLarge)
+            reviewableOcr.take(5).forEach { shot ->
+                Text("${shot.fileName} | ${shot.ocrStatus}", style = MaterialTheme.typography.labelMedium)
+                Text(shot.ocrText.take(500), style = MaterialTheme.typography.bodySmall, maxLines = 5)
+            }
+            if (reviewableOcr.size > 5) Text("Preview limited to first 5 records; full bounded OCR text is included in the evidence dossier.", style = MaterialTheme.typography.bodySmall)
+            Text("Review extracted text before sharing; OCR can be incomplete or inaccurate.", style = MaterialTheme.typography.bodySmall)
+        }
         OutlinedButton(onClick = { videoFramePicker.launch(arrayOf("video/mp4", "video/webm", "video/3gpp", "video/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Import video and extract up to 8 frames (5 min / 100 MB max)") }
         Text(videoFrameStatus, style = MaterialTheme.typography.bodySmall)
         if (screenshotEvidence != null) {
