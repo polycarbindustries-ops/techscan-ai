@@ -116,6 +116,32 @@ object UniversalAppProfileAnalyzer {
             "Version control, branches and change history", "Sandboxing, secrets and execution boundaries",
             "Language/toolchain support and diagnostics"
         ))
+
+        Domain("AI_ML", listOf("machine learning", "tensorflow", "tflite", "onnx", "inference", "neural network", "llm", "embedding", "model training", "generative ai"), listOf(
+            "Model inventory, formats and provenance", "Inference inputs, outputs and preprocessing",
+            "Training/fine-tuning lifecycle and dataset boundaries", "Evaluation metrics, quality and reproducibility",
+            "Hardware acceleration, latency and resource budgets", "Model update, versioning and rollback"
+        )),
+        Domain("IOT_SMART_HOME", listOf("iot", "mqtt", "smart home", "sensor", "bluetooth le", "zigbee", "device control", "firmware", "telemetry"), listOf(
+            "Device identity, pairing and provisioning", "Telemetry, sensor sampling and event models",
+            "Device command lifecycle, acknowledgement and retries", "Connectivity protocols and offline operation",
+            "Firmware update and compatibility boundaries", "Physical safety, permissions and device ownership"
+        )),
+        Domain("ENTERPRISE_BUSINESS", listOf("erp", "crm", "enterprise", "inventory management", "human resources", "hrms", "payroll", "approval workflow", "business intelligence"), listOf(
+            "Organization, tenant and business-unit boundaries", "Employee, customer and administrator roles",
+            "Approval chains, audit trails and delegation", "Master data, records and retention policies",
+            "Reporting, exports and business process integration", "Access control and tenant isolation"
+        )),
+        Domain("GOVERNMENT_CIVIC", listOf("government", "municipal", "citizen", "public service", "civic", "tax filing", "permit", "benefit application", "public grievance"), listOf(
+            "Citizen identity and service eligibility workflow", "Application, review and decision lifecycle",
+            "Document submission, verification and status tracking", "Public records, notices and grievance handling",
+            "Accessibility, language support and assisted-service channels", "Privacy, retention and accountable audit history"
+        )),
+        Domain("TRANSPORT_DELIVERY", listOf("delivery", "courier", "fleet", "logistics", "driver", "dispatch", "tracking shipment", "ride hailing", "pickup drop"), listOf(
+            "Order/job assignment and dispatch lifecycle", "Driver, courier, customer and operator roles",
+            "Live location, route and ETA evidence boundaries", "Pickup, handoff, proof-of-delivery and exceptions",
+            "Fleet, capacity, scheduling and service zones", "Cancellation, refunds, disputes and incident handling"
+        ))
     )
 
     fun analyze(
