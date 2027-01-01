@@ -126,10 +126,12 @@ object ApkElfAnalyzer {
         val shentsize = u16(if (is64) 58 else 46)
         val shnum = u16(if (is64) 60 else 48)
         val shstrndx = u16(if (is64) 62 else 50)
-        if (shnum > MAX_SECTIONS || (shnum > 0 && (shentsize < if (is64) 64 else 40 || !range(shoff, shentsize.toLong() * shnum, bytes.size)))) {
+        val expectedSectionHeaderSize = if (is64) 64 else 40
+        val expectedProgramHeaderSize = if (is64) 56 else 32
+        if (shnum > MAX_SECTIONS || (shnum > 0 && (shentsize < expectedSectionHeaderSize || !range(shoff, shentsize.toLong() * shnum, bytes.size)))) {
             return basic(role, path, bytes, cls, data, machine, entry, phnum, shnum, "INVALID_SECTION_TABLE")
         }
-        if (phnum > 0 && (phentsize < if (is64) 56 else 32 || !range(phoff, phentsize.toLong() * phnum, bytes.size))) {
+        if (phnum > 0 && (phentsize < expectedProgramHeaderSize || !range(phoff, phentsize.toLong() * phnum, bytes.size))) {
             return basic(role, path, bytes, cls, data, machine, entry, phnum, shnum, "INVALID_PROGRAM_TABLE")
         }
         val sections = ArrayList<Section>()
