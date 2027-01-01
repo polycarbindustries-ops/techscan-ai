@@ -427,6 +427,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        val serverIntelligence = ServerIntelligenceAnalyzer.analyze(codeClues.clues)
         val dexDisassembly = ApkDexDisassembler.analyze(app.apkPath, app.splitApkPaths)
         val permissionRisk = PermissionRiskAnalyzer.analyze(app.permissions, dexDisassembly.report)
         val binaryXmlAnalysis = AndroidBinaryXmlAnalyzer.analyze(app.apkPath, app.splitApkPaths)
@@ -573,6 +574,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("Readable APK assets: ${formatCount(readableAssetAnalysis.files.size)} files, ${formatCount(readableAssetAnalysis.skipped)} skipped — COMPLETED")
             appendLine("DEX/native inventory: ${formatCount(binaryInventory.dexCount)} DEX, ${formatCount(binaryInventory.nativeCount)} native libraries, ${formatCount(binaryInventory.skipped)} skipped — COMPLETED")
             appendLine("DEX listing: ${formatCount(dexDisassembly.classesRead)} classes, ${formatCount(dexDisassembly.methodsRead)} methods, ${formatCount(dexDisassembly.instructionsRead)} instructions, ${formatCount(dexDisassembly.skipped)} skipped — COMPLETED")
+            appendLine("Server intelligence: ${formatCount(serverIntelligence.endpoints.size)} endpoint candidates, ${formatCount(serverIntelligence.domains.size)} domains, ${formatCount(serverIntelligence.gameBackendSignals.size)} game-backend indicators — PASSIVE STATIC ONLY")
             appendLine("Binary XML: ${formatCount(binaryXmlAnalysis.files.size)} files, ${formatCount(binaryXmlAnalysis.skipped)} skipped — COMPLETED")
             appendLine("Resource table: ${formatCount(resourceTableAnalysis.files.size)} ${if (resourceTableAnalysis.files.size == 1) "file" else "files"}, ${formatCount(resourceTableAnalysis.skipped)} skipped — COMPLETED")
             appendLine("Authorized source: ${if (sourceReport.isNotBlank()) "SUPPLIED" else "NOT SUPPLIED"}")
@@ -587,6 +589,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             ResearchStage("DEX and native inventory", if (binaryInventory.skipped > 0) "PARTIAL" else "COMPLETED", binaryInventory.dexCount + binaryInventory.nativeCount, binaryInventory.skipped, "Inventory is not source recovery."),
             ResearchStage("DEX structure listing", if (dexDisassembly.skipped > 0 || dexDisassembly.truncated) "PARTIAL" else "COMPLETED", dexDisassembly.classesRead + dexDisassembly.methodsRead, dexDisassembly.skipped, "Bounded metadata/opcode listing."),
             ResearchStage("Permission and sensitive API risk map", "COMPLETED", permissionRisk.findings.size, detail = "Declared capabilities and static API tokens only; no runtime-use inference."),
+            ResearchStage("Passive APK server intelligence", "COMPLETED", serverIntelligence.endpoints.size + serverIntelligence.domains.size, detail = "Static URL/domain/provider/game-backend clues only; no DNS lookup, network request, private endpoint probing or runtime traffic capture."),
             ResearchStage("IL2CPP metadata header", when { il2cppMetadata.status == "NOT_FOUND" -> "NOT_APPLICABLE"; il2cppMetadata.status == "PARTIAL" -> "PARTIAL"; il2cppMetadata.status == "COMPLETED" -> "COMPLETED"; else -> "UNKNOWN" }, il2cppMetadata.filesFound, detail = "Bounded header validation only; no metadata table or code reconstruction."),
             ResearchStage("Compiled Android XML", if (binaryXmlAnalysis.skipped > 0 || binaryXmlAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", binaryXmlAnalysis.files.size, binaryXmlAnalysis.skipped, "Selected XML only; resource references may remain unresolved."),
             ResearchStage("Android resource table", if (resourceTableAnalysis.skipped > 0 || resourceTableAnalysis.truncated) "PARTIAL" else "COMPLETED", resourceTableAnalysis.files.size, resourceTableAnalysis.skipped, "Bounded parser; not a complete runtime resolver."),
@@ -653,6 +656,9 @@ ${binaryInventory.report}
 
 [DEX / NATIVE CODE STRINGS — READ-ONLY STATIC CLUES]
 ${codeClues.report}
+
+[SERVER INTELLIGENCE — PASSIVE APK EVIDENCE]
+${serverIntelligence.report}
 
 [DEX STRUCTURE AND BOUNDED SMALI-LIKE LISTING]
 ${dexDisassembly.report}
@@ -768,7 +774,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         report += "\n\n" + externalToolImport.report
         val evidence = JSONObject().put("schema_version", "1.8")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "research completeness and evidence quality audit")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "passive APK server intelligence (static URL/domain/provider/game-backend clues; no network access)", "research completeness and evidence quality audit")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -805,6 +811,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("permissions", JSONArray(packageMetadataAnalysis.permissions))
                 .put("signing", JSONArray(packageMetadataAnalysis.signing))
                 .put("report", packageMetadataAnalysis.report))
+            .put("server_intelligence", JSONObject(serverIntelligence.json))
             .put("code_string_analysis", JSONObject()
                 .put("dex_files_parsed", codeClues.dexFilesParsed)
                 .put("native_files_sampled", codeClues.nativeFilesSampled)
