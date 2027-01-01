@@ -106,7 +106,7 @@ object ResearchCompletenessAnalyzer {
                 .put("evidence_quality_score_percent", areaScore)
         }
         val coverageScore = if (areaRows.isEmpty()) 0 else
-            (areaRows.sumOf { it.getInt("evidence_quality_score_percent") } / areaRows.length().toDouble()).toInt()
+            (areaRows.sumOf { it.getInt("evidence_quality_score_percent") } / areaRows.size.toDouble()).toInt()
         val json = JSONObject()
             .put("schema_version", "1.1")
             .put("evidence_records", JSONObject().put("total", bounded.size).put("verified", verified)
