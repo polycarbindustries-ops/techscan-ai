@@ -15,6 +15,7 @@ class GameplayEvidenceAnalyzerTest {
         assertEquals("PROBABLE", result.ledgerEntries.single().label)
         assertEquals("LOW", result.ledgerEntries.single().confidence)
         assertEquals("USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED", result.json.getJSONArray("observations").getJSONObject(0).getString("status"))
+        assertEquals("BOARD_CARD_GAME", result.json.getString("game_category"))
     }
 
     @Test
@@ -41,5 +42,48 @@ class GameplayEvidenceAnalyzerTest {
         val result = GameplayEvidenceAnalyzer.analyze(input)
         assertEquals(GameplayEvidenceAnalyzer.MAX_RECORDS, result.observations.size)
         assertTrue(result.json.getBoolean("records_truncated"))
+    }
+
+    @Test
+    fun racingGameUsesVehicleAndTrackResearchAreas() {
+        val result = GameplayEvidenceAnalyzer.analyze(
+            "Garage | Select vehicle | Vehicle selected | Car appears in garage | garage.png",
+            gameCategory = "RACING_GAME"
+        )
+        assertEquals("Vehicle selection and garage", result.observations.single().category)
+        assertTrue(result.json.getJSONArray("areas").length() > 0)
+        assertEquals("RACING_GAME", result.json.getString("game_category"))
+        assertTrue(result.report.contains("GENRE-AWARE GAMEPLAY RESEARCH AREAS"))
+    }
+
+    @Test
+    fun sportsAndRpgObservationsUseTheirOwnResearchMatrices() {
+        val sports = GameplayEvidenceAnalyzer.analyze(
+            "Team screen | Choose lineup | Lineup saved | Starting squad displayed | team.png",
+            gameCategory = "SPORTS_GAME"
+        )
+        assertEquals("Team and player setup", sports.observations.single().category)
+
+        val rpg = GameplayEvidenceAnalyzer.analyze(
+            "Quest log | Accept quest | Quest added | New quest shown | quest.png",
+            gameCategory = "RPG_GAME"
+        )
+        assertEquals("Quest, dialogue and branching choices", rpg.observations.single().category)
+    }
+
+    @Test
+    fun captureClassificationTakesPriorityOverGenericTokenMovement() {
+        val result = GameplayEvidenceAnalyzer.analyze(
+            "Board | Capture token | Token captured | Opponent token removed | capture.png"
+        )
+        assertEquals("Token capture", result.observations.single().category)
+    }
+
+    @Test
+    fun unknownOrFutureGameCategoriesFallBackToGenericGameMatrix() {
+        val result = GameplayEvidenceAnalyzer.analyze("", gameCategory = "FUTURE_GENRE")
+        assertEquals("FUTURE_GENRE", result.json.getString("game_category"))
+        assertEquals("UNKNOWN_GAP", result.json.getJSONArray("areas").getJSONObject(0).getString("status"))
+        assertEquals("Home and navigation", result.json.getJSONArray("areas").getJSONObject(0).getString("area"))
     }
 }
