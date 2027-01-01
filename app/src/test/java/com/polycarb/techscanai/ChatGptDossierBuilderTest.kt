@@ -53,7 +53,7 @@ class ChatGptDossierBuilderTest {
     }
 
     @Test fun refusesMissingEvidenceSectionsInsteadOfMakingAnIncompleteDossier() {
-        val result = ChatGptDossierBuilder.build("""{"app":{"name":"A","package":"a","version":"1"}}""")
+        val result = ChatGptDossierBuilder.build("Readable report", """{"app":{"name":"A","package":"a","version":"1"}}""")
         assertFalse(result.ready)
         assertTrue(result.status.contains("evidence_ledger"))
     }
