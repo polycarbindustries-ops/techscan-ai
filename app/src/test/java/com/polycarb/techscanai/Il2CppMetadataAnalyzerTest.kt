@@ -79,7 +79,8 @@ class Il2CppMetadataAnalyzerTest {
         try {
             val item = JSONObject(Il2CppMetadataAnalyzer.analyze(file.absolutePath).json)
                 .getJSONArray("files").getJSONObject(0)
-            assertEquals(280, item.getInt("header_bytes_read"))
+            assertEquals(264, item.getInt("header_bytes_read"))
+            assertEquals(280, item.getInt("actual_bytes_read"))
             assertTrue(item.getBoolean("size_matches_zip_entry"))
             assertEquals(64, item.getString("sha256").length)
             assertEquals(1, item.getInt("nonempty_pairs"))
