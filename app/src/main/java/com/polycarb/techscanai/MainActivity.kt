@@ -484,6 +484,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         assetStatus = "Automatic scan collection: ${automaticAssetCollection.assets.size} assets • ${automaticAssetCollection.skipped} skipped • ${automaticAssetCollection.duplicates} duplicates. Unknown-rights files remain quarantined."
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        val elfAnalysis = ApkElfAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val serverIntelligence = ServerIntelligenceAnalyzer.analyze(codeClues.clues)
         latestServerIntelligence = serverIntelligence
@@ -722,6 +723,9 @@ ${readableAssetAnalysis.report}
 [DEX / NATIVE BINARY INVENTORY]
 ${binaryInventory.report}
 
+[NATIVE ELF STRUCTURE — READ-ONLY STATIC ANALYSIS]
+${elfAnalysis.report}
+
 [DEX / NATIVE CODE STRINGS — READ-ONLY STATIC CLUES]
 ${codeClues.report}
 
@@ -909,6 +913,16 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                     .put("apk_role", clue.apkRole).put("entry_path", clue.entryPath)
                     .put("kind", clue.kind).put("value", clue.value) }))
                 .put("report", codeClues.report))
+            .put("native_elf_analysis", JSONObject()
+                .put("skipped", elfAnalysis.skipped)
+                .put("truncated", elfAnalysis.truncated)
+                .put("libraries", JSONArray(elfAnalysis.libraries.map { lib -> JSONObject()
+                    .put("apk_role", lib.apkRole).put("path", lib.path).put("bytes", lib.bytes)
+                    .put("sha256", lib.sha256).put("elf_class", lib.elfClass).put("endian", lib.endian)
+                    .put("machine", lib.machine).put("entry_point", lib.entryPoint)
+                    .put("program_headers", lib.programHeaders).put("section_headers", lib.sectionHeaders)
+                    .put("sections", JSONArray(lib.sections)).put("symbols", JSONArray(lib.symbols)).put("status", lib.status) }))
+                .put("report", elfAnalysis.report))
             .put("dex_disassembly", JSONObject()
                 .put("dex_files_parsed", dexDisassembly.dexFilesParsed)
                 .put("classes_read", dexDisassembly.classesRead)
