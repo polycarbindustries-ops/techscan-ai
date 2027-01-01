@@ -79,7 +79,7 @@ object ServerIntelligenceAnalyzer {
                     val host = runCatching { java.net.URI(safe).host?.lowercase() }.getOrNull().orEmpty()
                     if (host.isNotBlank()) {
                         endpoints.putIfAbsent(safe, ServerEndpointFinding(safe, host, clue.apkRole + ":" + clue.entryPath, "APK_STATIC_STRING", "MEDIUM"))
-                        domains.add(host)
+                        if (domains.size < MAX_DOMAINS) domains.add(host)
                     }
                 }
             }
