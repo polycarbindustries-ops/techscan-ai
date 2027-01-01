@@ -1057,7 +1057,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
-            Text("Structured format (one per line): screen | action | expected result | observed result | screenshot/file reference. Example: Board | Dice roll | Dice shows a number | Dice showed 6 | screen-01.png. The analyzer marks these as user-reported, not independently verified.", style = MaterialTheme.typography.bodySmall)
+            Text("Structured format (one per line): screen | action | expected result | observed result | screenshot/file reference | destination screen (optional). Example: Home | Tap Play | Game opens | Game screen shown | home.png | Game. The analyzer marks these as user-reported, not independently verified.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
             Card(
                 modifier = Modifier.fillMaxWidth(),
