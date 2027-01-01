@@ -62,6 +62,41 @@ object UniversalAppProfileAnalyzer {
             "Scoring, stars, streaks and reward logic", "Randomness, seeds and reproducibility",
             "Puzzle validation and solvability constraints"
         )),
+        Domain("STRATEGY_GAME", listOf("strategy game", "real-time strategy", "turn-based strategy", "tower defense", "tower defence", "4x strategy", "tactical combat"), listOf(
+            "Resource economy, production and upkeep", "Unit types, abilities, counters and upgrade trees",
+            "Turn order, action points and combat resolution", "Map control, fog of war and objective systems",
+            "AI difficulty, decision behavior and fairness", "Campaign, missions, progression and balance"
+        )),
+        Domain("BOARD_CARD_GAME", listOf("board game", "card game", "ludo", "chess", "poker", "rummy", "solitaire", "deck builder", "trick taking"), listOf(
+            "Board topology, pieces, decks and legal state model", "Turn sequence, valid actions and rule enforcement",
+            "Randomness, shuffling, dice and reproducibility", "Player seats, teams, ranking and match lifecycle",
+            "Scoring, end conditions, draw and tie resolution", "Bot opponents, hints and player assistance"
+        )),
+        Domain("RACING_GAME", listOf("racing game", "car racing", "kart racing", "driving simulator", "drift racing", "vehicle racing"), listOf(
+            "Vehicle roster, stats, upgrades and unlocks", "Track layout, checkpoints, laps and shortcuts",
+            "Steering, acceleration, braking and control mapping", "Physics, collision, traction and handling model",
+            "Race modes, opponents, ranking and finish rules", "Garage, tuning, rewards and progression"
+        )),
+        Domain("SPORTS_GAME", listOf("sports game", "football game", "soccer game", "cricket game", "basketball game", "tennis game", "sports simulation"), listOf(
+            "Teams, players, positions and attributes", "Match rules, periods, scoring and tie resolution",
+            "Controls, actions, timing and referee logic", "Season, tournament, career and roster progression",
+            "Opponent AI, tactics, difficulty and balancing", "Online match state, fairness and synchronization"
+        )),
+        Domain("SIMULATION_GAME", listOf("simulation game", "city builder", "farming simulator", "flight simulator", "life simulator", "management sim", "tycoon game"), listOf(
+            "World model, entities and simulation time", "Resources, production chains and economy",
+            "Player decisions, constraints and consequence systems", "Progression, unlocks, objectives and sandbox modes",
+            "Simulation update loop, persistence and performance", "NPC behavior, schedules and emergent interactions"
+        )),
+        Domain("RPG_GAME", listOf("role-playing game", "role playing game", "rpg game", "action rpg", "jrpg", "mmorpg", "character class", "quest system"), listOf(
+            "Character attributes, classes, skills and equipment", "Quest, dialogue, branching choices and consequences",
+            "Combat loop, abilities, status effects and progression", "World zones, exploration, encounters and navigation",
+            "Inventory, crafting, loot and economy", "Party, guild, multiplayer and persistence"
+        )),
+        Domain("ARCADE_GAME", listOf("arcade game", "endless runner", "platformer", "side scroller", "shoot em up", "bullet hell", "rhythm game"), listOf(
+            "Core loop, session length and restart behavior", "Input timing, movement and collision rules",
+            "Difficulty ramp, spawn patterns and level pacing", "Score, combo, lives and leaderboard logic",
+            "Power-ups, hazards and collectible behavior", "Frame pacing, effects and responsive controls"
+        )),
         Domain("PRODUCTIVITY", listOf("task", "todo", "calendar", "note", "document", "office", "workflow", "reminder", "planner", "kanban"), listOf(
             "Task/document lifecycle and editing operations", "Projects, folders, labels and collaboration",
             "Scheduling, reminders and recurrence", "Import/export and file formats", "Search, sorting and filtering",
@@ -141,9 +176,12 @@ object UniversalAppProfileAnalyzer {
         val secondary = scored.drop(1).take(4)
         val gameHits = scored.filter { it.first.name == "GAME" || it.first.name == "PUZZLE_GAME" }
         val puzzleCandidate = scored.firstOrNull { it.first.name == "PUZZLE_GAME" }
+        val genreCandidates = setOf("STRATEGY_GAME", "BOARD_CARD_GAME", "RACING_GAME", "SPORTS_GAME", "SIMULATION_GAME", "RPG_GAME", "ARCADE_GAME")
+        val specificGenre = scored.firstOrNull { it.first.name in genreCandidates }
         val primaryName = when {
             primary == null -> "GENERAL_OR_UNCLASSIFIED"
             puzzleCandidate != null && puzzleCandidate.second.size >= 2 -> "PUZZLE_GAME"
+            specificGenre != null -> specificGenre.first.name
             else -> primary.first.name
         }
         val primaryHits = scored.firstOrNull { it.first.name == primaryName }?.second.orEmpty()
