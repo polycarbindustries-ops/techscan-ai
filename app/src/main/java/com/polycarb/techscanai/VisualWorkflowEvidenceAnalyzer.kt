@@ -57,7 +57,7 @@ object VisualWorkflowEvidenceAnalyzer {
                 appendLine("- ${item.getString("from_screen")} | ${item.getString("action")}")
                 appendLine("  Expected: ${item.getString("expected_result")}")
                 appendLine("  Observed: ${item.getString("observed_result")}")
-                appendLine("  Destination screen: ${item.destinationScreen.ifBlank { "UNKNOWN — not explicitly recorded" }}")
+                appendLine("  Destination screen: ${if (item.isNull("destination_screen")) "UNKNOWN — not explicitly recorded" else item.getString("destination_screen")}")
                 appendLine("  Screenshot match: ${if (item.isNull("matched_screenshot")) "NONE" else item.getString("matched_screenshot")}")
             }
             appendLine("\n[SCREENSHOT BYTE INVENTORY]")
