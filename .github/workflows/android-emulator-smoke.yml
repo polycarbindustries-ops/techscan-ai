@@ -8,6 +8,12 @@ on:
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - ".github/workflows/android-emulator-smoke.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/android-emulator-smoke.yml"
   workflow_dispatch:
 
 permissions:
@@ -15,8 +21,9 @@ permissions:
 
 jobs:
   emulator-smoke:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # Pin a supported runner image instead of following ubuntu-latest image changes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,11 +38,17 @@ jobs:
           unzip -q /tmp/gradle.zip -d /tmp
       - name: Launch Android emulator and run smoke tests
         uses: ReactiveCircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
-          api-level: 35
-          target: google_apis
+          api-level: 34
+          target: default
           arch: x86_64
           profile: pixel_2
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-boot-timeout: 600
           script: /tmp/gradle-8.9/bin/gradle --no-daemon connectedDebugAndroidTest
