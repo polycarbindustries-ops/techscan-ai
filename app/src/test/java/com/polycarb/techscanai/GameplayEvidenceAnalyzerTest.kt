@@ -14,14 +14,14 @@ class GameplayEvidenceAnalyzerTest {
         assertTrue(result.report.contains("USER REPORTED, NOT INDEPENDENTLY VERIFIED"))
         assertEquals("PROBABLE", result.ledgerEntries.single().label)
         assertEquals("LOW", result.ledgerEntries.single().confidence)
-        assertFalse(result.json.getJSONArray("observations").getJSONObject(0).getBoolean("status") == true)
+        assertEquals("USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED", result.json.getJSONArray("observations").getJSONObject(0).getString("status"))
     }
 
     @Test
     fun marksUnobservedAreasAsUnknownRatherThanAbsent() {
         val result = GameplayEvidenceAnalyzer.analyze("")
         val areas = result.json.getJSONArray("areas")
-        assertEquals(GameplayEvidenceAnalyzer.run { 16 }, areas.length())
+        assertEquals(16, areas.length())
         for (index in 0 until areas.length()) {
             assertEquals("UNKNOWN_GAP", areas.getJSONObject(index).getString("status"))
         }
