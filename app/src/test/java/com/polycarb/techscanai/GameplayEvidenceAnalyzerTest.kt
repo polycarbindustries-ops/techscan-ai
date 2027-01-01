@@ -45,6 +45,15 @@ class GameplayEvidenceAnalyzerTest {
     }
 
     @Test
+    fun parsesOptionalDestinationScreenWithoutClaimingVerification() {
+        val result = GameplayEvidenceAnalyzer.analyze("Home | Tap Play | Game opens | Game screen shown | home.png | Game")
+        val item = result.observations.single()
+        assertEquals("Game", item.destinationScreen)
+        assertEquals("Game", result.json.getJSONArray("observations").getJSONObject(0).getString("destination_screen"))
+        assertTrue(result.report.contains("Destination screen: Game"))
+    }
+
+    @Test
     fun racingGameUsesVehicleAndTrackResearchAreas() {
         val result = GameplayEvidenceAnalyzer.analyze(
             "Garage | Select vehicle | Vehicle selected | Car appears in garage | garage.png",

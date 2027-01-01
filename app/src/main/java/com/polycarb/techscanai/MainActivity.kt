@@ -146,6 +146,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var inspectionStatus by remember { mutableStateOf("Launch the app to inspect visible screens, then return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
+    var screenshotEvidenceList by remember { mutableStateOf<List<ScreenshotEvidence>>(emptyList()) }
+    var screenshotBatchStatus by remember { mutableStateOf("No additional screenshots imported.") }
     var screenshotStatus by remember { mutableStateOf("No screenshot attached. Import only a screenshot you've reviewed and intend to share.") }
     var researchPackAuditReport by remember { mutableStateOf("Bundle integrity not checked yet.") }
     var showAdvancedExports by remember { mutableStateOf(false) }
@@ -305,6 +307,42 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                 screenshotEvidence = null
                 screenshotStatus = "Screenshot import failed: ${e.message ?: e.javaClass.simpleName}"
             }
+        }
+    }
+
+    val screenshotBatchPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) screenshotBatchStatus = "Multi-screenshot import cancelled."
+        else scope.launch {
+            screenshotBatchStatus = "Reading selected screenshots within local size limits..."
+            val imported = mutableListOf<ScreenshotEvidence>()
+            var totalBytes = 0
+            var skipped = 0
+            withContext(Dispatchers.IO) {
+                uris.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS).forEach { uri ->
+                    try {
+                        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                        if (mime !in setOf("image/png", "image/jpeg", "image/webp")) skipped++
+                        else {
+                            val stream = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open selected image")
+                            val (bytes, truncated) = stream.use { readSourceBounded(it, 12 * 1024 * 1024) }
+                            if (truncated || bytes.isEmpty() || totalBytes + bytes.size > 30 * 1024 * 1024) skipped++
+                            else {
+                                totalBytes += bytes.size
+                                val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "screen"
+                                val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "screen" }
+                                imported += ScreenshotEvidence(safeName, mime, bytes, EvidenceBundleExporter.sha256(bytes), java.time.Instant.now().toString())
+                            }
+                        }
+                    } catch (_: Exception) { skipped++ }
+                }
+            }
+            var retainedBytes = 0
+            val combined = (screenshotEvidenceList + imported).distinctBy { it.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
+            screenshotEvidenceList = combined.filter { shot ->
+                if (retainedBytes + shot.bytes.size > 30 * 1024 * 1024) false
+                else { retainedBytes += shot.bytes.size; true }
+            }
+            screenshotBatchStatus = "Added ${imported.size} screenshot(s); total ${screenshotEvidenceList.size}; skipped/limited ${skipped}. Images are not interpreted."
         }
     }
 
@@ -506,6 +544,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             observations, notes, sourceReport
         )
         val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt, universalProfile.primaryCategory)
+        val visualWorkflowEvidence = VisualWorkflowEvidenceAnalyzer.analyze(gameplayEvidence.observations, (listOfNotNull(screenshotEvidence) + screenshotEvidenceList).distinctBy { it.sha256 }, collectedAt)
         ledgerEntries.addAll(gameplayEvidence.ledgerEntries)
         externalToolImport.records.forEachIndexed { index, item ->
             addLedger(
@@ -556,7 +595,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             ResearchStage("Authorized source project", if (sourceReport.isNotBlank()) "COMPLETED" else "NOT_RUN", detail = if (sourceReport.isNotBlank()) "User-selected source files were supplied." else "No authorized source project supplied."),
             ResearchStage("Manual screen/gameplay observations", if (observations.isNotBlank()) "COMPLETED" else "NOT_RUN", detail = "User notes are not independently corroborated."),
             ResearchStage("Runtime gameplay and navigation tests", "NOT_RUN", detail = "TechScan does not automatically exercise the target app."),
-            ResearchStage("User-selected screenshot", if (screenshotEvidence != null) "COMPLETED" else "NOT_RUN", detail = "Image content is not interpreted by the current scanner."),
+            ResearchStage("User-selected screenshots and workflow references", if (screenshotEvidence != null || screenshotEvidenceList.isNotEmpty()) "COMPLETED" else "NOT_RUN", screenshotEvidenceList.size + if (screenshotEvidence != null) 1 else 0, detail = "Bounded local image import and filename reference matching only; no OCR or visual interpretation."),
             ResearchStage("Visual asset extraction", when { assetCollection == null -> "NOT_RUN"; assetCollection!!.skipped > 0 -> "PARTIAL"; else -> "COMPLETED" }, assetCollection?.assets?.size ?: 0, assetCollection?.skipped ?: 0, "Bounded asset collection; rights remain separate."),
             ResearchStage("Private server-side implementation", "NOT_RUN", detail = "Not inspected; no private endpoint probing.")
         )
@@ -720,6 +759,7 @@ ${screenshotEvidence?.let { "File: ${it.fileName}\nMIME: ${it.mimeType}\nBytes: 
 Runtime behavior, private app data, server-side logic, source files not supplied by the user, exact game rules, performance metrics, and full UI navigation require authorized source material or manual evidence.
 """.trimIndent()
         report += "\n\n## Scan evidence counts and analyzer status\n\n" + finalEvidenceSummaryText
+        report += "\n\n" + visualWorkflowEvidence.report
         report += "\n\n" + ledger.markdown
         report += "\n\n" + (sourceArchitectureReport.ifBlank { "SOURCE ARCHITECTURE MAP: UNKNOWN — no authorized source project was imported." })
         report += "\n\n" + researchGapReport
@@ -837,6 +877,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("authorized_source_analysis", sourceReport)
             .put("manual_observations", observations)
             .put("gameplay_evidence_analysis", gameplayEvidence.json)
+            .put("visual_workflow_evidence", visualWorkflowEvidence.json)
             .put("user_notes", notes)
             .put("screenshot_evidence", screenshotEvidence?.let { shot -> JSONObject()
                 .put("file_name", shot.fileName).put("mime_type", shot.mimeType)
@@ -891,6 +932,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text("Import reviewed screenshot")
         }
         Text(screenshotStatus, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { screenshotBatchPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) { Text("Import multiple screen screenshots (up to 50)") }
+        Text(screenshotBatchStatus, style = MaterialTheme.typography.bodySmall)
         if (screenshotEvidence != null) {
             TextButton(onClick = { screenshotEvidence = null; screenshotStatus = "Screenshot removed from the pending evidence bundle." }) {
                 Text("Remove attached screenshot")
@@ -1065,7 +1108,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                     OutlinedButton(onClick = { onExport("research", deepResearchPrompt) }, modifier = Modifier.fillMaxWidth()) { Text("Deep research prompt (.txt)") }
                     OutlinedButton(onClick = { onExport("research_analysis", researchAnalysisReport) }, modifier = Modifier.fillMaxWidth()) { Text("Research gap analysis (.txt)") }
                     Button(onClick = {
-                        val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "", chatGptDossier)
+                        val bundle = EvidenceBundleExporter.build(report, jsonReport, csvReport, masterPrompt, screenshotEvidence, deepResearchPrompt, sourceArchitectureReport, researchAnalysisReport, cleanRoomBrief, assetCollection?.report ?: "", chatGptDossier, additionalScreenshots = screenshotEvidenceList)
                         val audit = ResearchPackAudit.validate(bundle)
                         researchPackAuditReport = audit.report
                         if (audit.ready) onExportZip(bundle)

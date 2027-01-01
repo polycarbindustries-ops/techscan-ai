@@ -166,4 +166,24 @@ class EvidenceBundleExporterTest {
         assertManifestHashes(entries)
     }
 
+    @Test
+    fun includesMultipleAdditionalScreenshotsWithManifestHashes() {
+        val firstBytes = byteArrayOf(1, 2, 3)
+        val secondBytes = byteArrayOf(4, 5, 6)
+        val first = ScreenshotEvidence("home.png", "image/png", firstBytes, sha256(firstBytes), "now")
+        val second = ScreenshotEvidence("settings.webp", "image/webp", secondBytes, sha256(secondBytes), "now")
+        val entries = unzip(EvidenceBundleExporter.build(
+            report = "FINAL", evidenceJson = "{}", evidenceCsv = "field,value",
+            masterPrompt = "MASTER", screenshot = null,
+            additionalScreenshots = listOf(first, second)
+        ))
+        val images = entries.keys.filter { it.startsWith("screenshots/") }
+        assertEquals(2, images.size)
+        assertTrue(images.any { it.endsWith(".png") })
+        assertTrue(images.any { it.endsWith(".webp") })
+        val manifest = JSONObject(String(entries.getValue("manifest.json"), Charsets.UTF_8))
+        assertEquals(2, manifest.getJSONArray("screenshots").length())
+        assertManifestHashes(entries)
+    }
+
 }

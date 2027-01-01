@@ -10,7 +10,8 @@ data class GameplayObservation(
     val expected: String,
     val observed: String,
     val evidenceReference: String,
-    val category: String
+    val category: String,
+    val destinationScreen: String = ""
 )
 
 data class GameplayEvidenceResult(
@@ -26,7 +27,7 @@ data class GameplayEvidenceResult(
  * It never promotes user notes to independently verified game behaviour.
  *
  * Input format, one observation per line:
- * screen | action | expected result | observed result | screenshot/file reference
+ * screen | action | expected result | observed result | screenshot/file reference | destination screen (optional)
  */
 object GameplayEvidenceAnalyzer {
     const val MAX_INPUT_CHARS = 100_000
@@ -131,7 +132,8 @@ object GameplayEvidenceAnalyzer {
                     expected = fields[2].take(500),
                     observed = fields[3].take(1000),
                     evidenceReference = reference.take(300),
-                    category = classify(context, normalizedCategory)
+                    category = classify(context, normalizedCategory),
+                    destinationScreen = fields.getOrElse(5) { "" }.take(300)
                 )
             }
         }
@@ -147,7 +149,7 @@ object GameplayEvidenceAnalyzer {
             .put("schema_version", "1.1")
             .put("game_category", normalizedCategory)
             .put("research_area_count", areas.size)
-            .put("input_format", "screen | action | expected result | observed result | screenshot/file reference")
+            .put("input_format", "screen | action | expected result | observed result | screenshot/file reference | destination screen (optional)")
             .put("observations", JSONArray(valid.map { item ->
                 JSONObject()
                     .put("line_number", item.lineNumber)
@@ -156,6 +158,7 @@ object GameplayEvidenceAnalyzer {
                     .put("expected", item.expected)
                     .put("observed", item.observed)
                     .put("evidence_reference", item.evidenceReference)
+                    .put("destination_screen", item.destinationScreen.ifBlank { JSONObject.NULL })
                     .put("category", item.category)
                     .put("status", "USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED")
             }))
@@ -169,7 +172,7 @@ object GameplayEvidenceAnalyzer {
             appendLine("Structured observations accepted: ${valid.size}")
             appendLine("Incomplete lines ignored: ${incomplete.size}")
             appendLine("Observation input truncated: ${bounded.length < input.length}")
-            appendLine("Format: screen | action | expected result | observed result | screenshot/file reference")
+            appendLine("Format: screen | action | expected result | observed result | screenshot/file reference | destination screen (optional)")
             appendLine()
             appendLine("[OBSERVATIONS — USER REPORTED, NOT INDEPENDENTLY VERIFIED]")
             if (valid.isEmpty()) appendLine("No valid structured gameplay observations supplied.")
@@ -180,6 +183,7 @@ object GameplayEvidenceAnalyzer {
                 appendLine("  Expected: ${item.expected}")
                 appendLine("  Observed: ${item.observed}")
                 appendLine("  Evidence reference: ${item.evidenceReference.ifBlank { "NOT_ATTACHED" }}")
+                appendLine("  Destination screen: ${item.destinationScreen.ifBlank { "UNKNOWN_NOT_RECORDED" }}")
             }
             appendLine()
             appendLine("[GENRE-AWARE GAMEPLAY RESEARCH AREAS]")
