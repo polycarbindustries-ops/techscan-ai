@@ -336,7 +336,12 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     } catch (_: Exception) { skipped++ }
                 }
             }
-            screenshotEvidenceList = (screenshotEvidenceList + imported).distinctBy { it.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
+            var retainedBytes = 0
+            val combinedShots = (screenshotEvidenceList + imported).distinctBy { it.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
+            screenshotEvidenceList = combinedShots.filter { shot ->
+                if (retainedBytes + shot.bytes.size > 30 * 1024 * 1024) false
+                else { retainedBytes += shot.bytes.size; true }
+            }
             screenshotBatchStatus = "Added ${imported.size} screenshot(s); total ${screenshotEvidenceList.size}; skipped/limited $skipped. Images are not interpreted."
         }
     }
