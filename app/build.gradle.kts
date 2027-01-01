@@ -43,6 +43,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Bundled on-device OCR; screenshot bytes are processed locally, not uploaded.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Bundled Devanagari OCR adds Hindi-script recognition without runtime model downloads.
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")

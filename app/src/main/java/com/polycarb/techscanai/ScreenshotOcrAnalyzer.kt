@@ -2,8 +2,10 @@ package com.polycarb.techscanai
 
 import android.graphics.BitmapFactory
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -25,8 +27,11 @@ object ScreenshotOcrAnalyzer {
     private const val MAX_DECODED_EDGE = 2_400
     private const val MAX_TEXT_CHARS = 12_000
 
-    private val recognizer by lazy {
+    private val latinRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+    private val devanagariRecognizer by lazy {
+        TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
     }
 
     suspend fun analyze(bytes: ByteArray): ScreenshotOcrResult = withContext(Dispatchers.Default) {
@@ -46,15 +51,24 @@ object ScreenshotOcrAnalyzer {
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                 ?: return@withContext result("IMAGE_DECODE_FAILED", "Android could not decode the selected image.")
             try {
-                val recognized = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
-                val raw = recognized.text.take(MAX_TEXT_CHARS)
-                val safe = redactLikelyPersonalData(raw)
-                val lines = recognized.textBlocks.sumOf { block -> block.lines.size }
+                val input = InputImage.fromBitmap(bitmap, 0)
+                val latin: Text? = runCatching { latinRecognizer.process(input).await() }.getOrNull()
+                val devanagari: Text? = runCatching { devanagariRecognizer.process(input).await() }.getOrNull()
+                if (latin == null && devanagari == null) {
+                    return@withContext result("OCR_FAILED", "Both bundled on-device OCR recognizers failed to process this image.")
+                }
+                val formatted = OcrTextFormatter.format(latin?.text.orEmpty(), devanagari?.text.orEmpty(), MAX_TEXT_CHARS)
+                val safe = redactLikelyPersonalData(formatted.text)
+                val lines = (latin?.textBlocks?.sumOf { block -> block.lines.size } ?: 0) +
+                    (devanagari?.textBlocks?.sumOf { block -> block.lines.size } ?: 0)
+                val status = if (latin == null || devanagari == null) {
+                    "${formatted.status}_PARTIAL_RECOGNIZER_FAILURE"
+                } else formatted.status
                 ScreenshotOcrResult(
-                    status = if (recognized.text.isBlank()) "COMPLETED_NO_TEXT_DETECTED" else "COMPLETED_TEXT_DETECTED",
+                    status = status,
                     text = safe,
                     lineCount = lines,
-                    detail = "On-device ML Kit Latin text recognition; image downsampled when required. Review extracted text for accuracy and private information."
+                    detail = "On-device ML Kit Latin and Devanagari OCR; image downsampled when required. Results from both recognizers are separately labelled; if a recognizer fails, available script output is retained. Review for accuracy and private information."
                 )
             } finally {
                 bitmap.recycle()

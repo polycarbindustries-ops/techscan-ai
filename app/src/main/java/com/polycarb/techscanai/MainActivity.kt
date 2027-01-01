@@ -425,7 +425,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                         val fileName = "video_${safeVideoName}_at_${frame.timestampMs}ms.jpg"
                         ScreenshotEvidence(
                             fileName, "image/jpeg", frame.bytes, EvidenceBundleExporter.sha256(frame.bytes),
-                            java.time.Instant.now().toString(), ocr.text, ocr.status, ocr.lineCount
+                            java.time.Instant.now().toString(), ocr.text, ocr.status, ocr.lineCount,
+                            sourceType = "VIDEO_FRAME", sourceVideoName = safeVideoName, frameTimestampMs = frame.timestampMs
                         )
                     }
                     var retainedBytes = screenshotEvidence?.bytes?.size ?: 0
