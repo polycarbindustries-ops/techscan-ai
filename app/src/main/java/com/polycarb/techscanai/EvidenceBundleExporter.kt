@@ -93,7 +93,7 @@ object EvidenceBundleExporter {
                 .put("original_name", shot.fileName).put("mime_type", shot.mimeType).put("bytes", shot.bytes.size)
                 .put("sha256", sha256(shot.bytes)).put("added_at_utc", shot.addedAtUtc)
                 .put("source_type", shot.sourceType)
-                .put("source_video_name", shot.sourceVideoName.ifBlank { JSONObject.NULL })
+                .put("source_video_name", if (shot.sourceVideoName.isBlank()) JSONObject.NULL else shot.sourceVideoName)
                 .put("frame_timestamp_ms", shot.frameTimestampMs ?: JSONObject.NULL)
                 .put("interpretation", "User-selected screenshot or sampled video-frame bytes; OCR may be included when completed locally, but semantic visual interpretation is not performed.") }))
             .put("screenshot", screenshot?.let {
@@ -106,7 +106,7 @@ object EvidenceBundleExporter {
                     .put("sha256", sha256(it.bytes))
                     .put("added_at_utc", it.addedAtUtc)
                     .put("source_type", it.sourceType)
-                    .put("source_video_name", it.sourceVideoName.ifBlank { JSONObject.NULL })
+                    .put("source_video_name", if (it.sourceVideoName.isBlank()) JSONObject.NULL else it.sourceVideoName)
                     .put("frame_timestamp_ms", it.frameTimestampMs ?: JSONObject.NULL)
                     .put("interpretation", "Image bytes are included as user-selected evidence; local OCR may be included, but TechScan AI does not perform semantic visual interpretation.")
             } ?: JSONObject().put("included", false).put("reason", "No screenshot was explicitly imported."))
