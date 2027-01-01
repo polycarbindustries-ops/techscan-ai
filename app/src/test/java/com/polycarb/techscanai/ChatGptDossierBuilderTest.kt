@@ -22,6 +22,7 @@ class ChatGptDossierBuilderTest {
         .put("visual_asset_collection", JSONObject())
         .put("binary_inventory", JSONObject())
         .put("dex_disassembly", JSONObject())
+        .put("dex_call_references", JSONObject())
         .put("native_elf_analysis", JSONObject())
         .put("code_string_analysis", JSONObject())
         .put("android_binary_xml", JSONObject())
