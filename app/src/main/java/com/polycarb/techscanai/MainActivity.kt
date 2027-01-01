@@ -150,6 +150,10 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var authorizedServerImportBusy by remember { mutableStateOf(false) }
     var authorizedServerAuthorizationConfirmed by remember { mutableStateOf(false) }
     var authorizedServerImportStatus by remember { mutableStateOf("Optional: import DNS, TLS, OpenAPI or server logs only for systems you own or are authorized to assess.") }
+    var publicEvidenceUrl by remember { mutableStateOf("") }
+    var publicEvidenceConsent by remember { mutableStateOf(false) }
+    var publicEvidenceBusy by remember { mutableStateOf(false) }
+    var publicEvidenceStatus by remember { mutableStateOf("Optional online mode: fetch a public documentation page you selected. No private endpoint scanning.") }
     var inspectionStatus by remember { mutableStateOf("Launch the app to inspect visible screens, then return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
@@ -1098,6 +1102,50 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             }, modifier = Modifier.fillMaxWidth()) { Text("Open target app for manual inspection") }
             Text(inspectionStatus, style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = {
+            Text("OPTIONAL ONLINE PUBLIC EVIDENCE", style = MaterialTheme.typography.titleMedium)
+            Text("Paste a public HTTPS documentation or official information page. TechScan AI performs one bounded read-only fetch only after your confirmation. APK-discovered API/server URLs are clues only and are never contacted automatically.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(publicEvidenceUrl, { publicEvidenceUrl = it }, label = { Text("Public HTTPS documentation URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Checkbox(checked = publicEvidenceConsent, onCheckedChange = { publicEvidenceConsent = it })
+                Text("I confirm this is a public page I am allowed to access and it contains no passwords, tokens or private data.", style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(
+                onClick = {
+                    publicEvidenceBusy = true
+                    publicEvidenceStatus = "Fetching the selected public page with safety limits..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            PublicOnlineEvidenceFetcher.fetch(publicEvidenceUrl, publicEvidenceConsent)
+                        }
+                        publicEvidenceBusy = false
+                        publicEvidenceStatus = result.status
+                        if (result.success) {
+                            val combinedReport = report + "\n\n" + result.report
+                            report = combinedReport
+                            try {
+                                val root = JSONObject(jsonReport)
+                                root.put("full_text_report", combinedReport)
+                                val sources = root.optJSONArray("public_online_sources") ?: JSONArray()
+                                sources.put(JSONObject()
+                                    .put("url", result.sourceUrl)
+                                    .put("sha256", result.sha256)
+                                    .put("status", "EXTERNAL_UNVERIFIED")
+                                    .put("fetched_at_utc", java.time.Instant.now().toString()))
+                                root.put("public_online_sources", sources)
+                                jsonReport = root.toString(2)
+                                val dossier = ChatGptDossierBuilder.build(combinedReport, jsonReport)
+                                if (dossier.ready) chatGptDossier = dossier.content
+                                else dossierStatus = "Online evidence added; regenerate the dossier after checking: " + dossier.status
+                            } catch (e: Exception) {
+                                publicEvidenceStatus = "Page imported into readable report, but JSON update needs review: " + e.javaClass.simpleName
+                            }
+                        }
+                    }
+                },
+                enabled = !publicEvidenceBusy && publicEvidenceUrl.isNotBlank() && publicEvidenceConsent && report.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (publicEvidenceBusy) "Fetching public evidence..." else "Fetch selected public page") }
+            Text(publicEvidenceStatus, style = MaterialTheme.typography.bodySmall)
                 val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 captureConsent.launch(manager.createScreenCaptureIntent())
             }, modifier = Modifier.fillMaxWidth()) { Text("Capture visible screen") }
