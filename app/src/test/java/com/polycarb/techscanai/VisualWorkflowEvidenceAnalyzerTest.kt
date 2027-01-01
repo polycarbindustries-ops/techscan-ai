@@ -21,7 +21,7 @@ class VisualWorkflowEvidenceAnalyzerTest {
         val result = VisualWorkflowEvidenceAnalyzer.analyze(listOf(observation("Home", "Tap Play", "screens/home.png")), listOf(shot))
         assertEquals(1, result.linkedObservationCount)
         assertEquals("home.png", result.json.getJSONArray("transitions").getJSONObject(0).getString("matched_screenshot"))
-        assertEquals("NOT_AVAILABLE", result.json.getJSONArray("screenshots").getJSONObject(0).getString("ocr_status"))
+        assertEquals("NOT_RUN", result.json.getJSONArray("screenshots").getJSONObject(0).getString("ocr_status"))
     }
 
     @Test fun doesNotPromoteScreenshotOrUserNotesToVerified() {
@@ -59,7 +59,21 @@ class VisualWorkflowEvidenceAnalyzerTest {
         assertEquals(3, meta.getInt("height"))
         assertEquals(1, result.json.getJSONArray("screenshot_duplicate_groups").length())
         assertEquals(2, result.json.getJSONArray("screenshot_duplicate_groups").getJSONObject(0).getInt("count"))
-        assertEquals("NOT_AVAILABLE", first.getString("ocr_status"))
+        assertEquals("NOT_RUN", first.getString("ocr_status"))
+    }
+
+    @Test fun includesOnDeviceOcrTextAndStatusInScreenshotEvidence() {
+        val bytes = byteArrayOf(1, 2, 3)
+        val shot = ScreenshotEvidence(
+            "screen.png", "image/png", bytes, EvidenceBundleExporter.sha256(bytes), "now",
+            ocrText = "Play\nSettings", ocrStatus = "COMPLETED_TEXT_DETECTED", ocrLineCount = 2
+        )
+        val result = VisualWorkflowEvidenceAnalyzer.analyze(emptyList(), listOf(shot))
+        val item = result.json.getJSONArray("screenshots").getJSONObject(0)
+        assertEquals("COMPLETED_TEXT_DETECTED", item.getString("ocr_status"))
+        assertEquals("Play\nSettings", item.getString("ocr_text"))
+        assertEquals(2, item.getInt("ocr_line_count"))
+        assertTrue(result.report.contains("Play | Settings"))
     }
 
     @Test fun boundsScreenshotsAndObservations() {

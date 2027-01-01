@@ -13,7 +13,10 @@ data class ScreenshotEvidence(
     val mimeType: String,
     val bytes: ByteArray,
     val sha256: String,
-    val addedAtUtc: String
+    val addedAtUtc: String,
+    val ocrText: String = "",
+    val ocrStatus: String = "NOT_RUN",
+    val ocrLineCount: Int = 0
 )
 
 object EvidenceBundleExporter {

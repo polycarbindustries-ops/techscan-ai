@@ -336,26 +336,29 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     val screenshotPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
             screenshotStatus = "Screenshot import cancelled."
-        } else {
+        } else scope.launch {
             try {
-                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                if (mime !in setOf("image/png", "image/jpeg", "image/webp")) throw IllegalArgumentException("Choose a PNG, JPEG or WebP screenshot.")
-                val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open selected image.")
-                val output = ByteArrayOutputStream()
-                input.use { stream ->
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val count = stream.read(buffer)
-                        if (count < 0) break
-                        if (output.size() + count > 12 * 1024 * 1024) throw IllegalArgumentException("Screenshot exceeds the 12 MB limit.")
-                        output.write(buffer, 0, count)
+                screenshotStatus = "Importing screenshot and running on-device OCR..."
+                val (mime, safeName, bytes) = withContext(Dispatchers.IO) {
+                    val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    if (mimeType !in setOf("image/png", "image/jpeg", "image/webp")) throw IllegalArgumentException("Choose a PNG, JPEG or WebP screenshot.")
+                    val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open selected image.")
+                    val output = ByteArrayOutputStream()
+                    input.use { stream ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            if (output.size() + count > 12 * 1024 * 1024) throw IllegalArgumentException("Screenshot exceeds the 12 MB limit.")
+                            output.write(buffer, 0, count)
+                        }
                     }
+                    val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "screen-capture"
+                    Triple(mimeType, rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "screen-capture" }, output.toByteArray())
                 }
-                val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "screen-capture"
-                val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "screen-capture" }
-                val bytes = output.toByteArray()
-                screenshotEvidence = ScreenshotEvidence(safeName, mime, bytes, EvidenceBundleExporter.sha256(bytes), java.time.Instant.now().toString())
-                screenshotStatus = "Screenshot attached: $safeName (${bytes.size} bytes). Review it before exporting."
+                val ocr = ScreenshotOcrAnalyzer.analyze(bytes)
+                screenshotEvidence = ScreenshotEvidence(safeName, mime, bytes, EvidenceBundleExporter.sha256(bytes), java.time.Instant.now().toString(), ocr.text, ocr.status, ocr.lineCount)
+                screenshotStatus = "Screenshot attached: $safeName | OCR: ${ocr.status} | ${ocr.lineCount} lines. Review extracted text before exporting."
             } catch (e: Exception) {
                 screenshotEvidence = null
                 screenshotStatus = "Screenshot import failed: ${e.message ?: e.javaClass.simpleName}"
@@ -389,13 +392,17 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     } catch (_: Exception) { skipped++ }
                 }
             }
+            val ocrImported = imported.map { shot ->
+                val ocr = ScreenshotOcrAnalyzer.analyze(shot.bytes)
+                shot.copy(ocrText = ocr.text, ocrStatus = ocr.status, ocrLineCount = ocr.lineCount)
+            }
             var retainedBytes = 0
-            val combined = (screenshotEvidenceList + imported).distinctBy { it.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
+            val combined = (screenshotEvidenceList + ocrImported).distinctBy { it.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
             screenshotEvidenceList = combined.filter { shot ->
                 if (retainedBytes + shot.bytes.size > 30 * 1024 * 1024) false
                 else { retainedBytes += shot.bytes.size; true }
             }
-            screenshotBatchStatus = "Added ${imported.size} screenshot(s); total ${screenshotEvidenceList.size}; skipped/limited ${skipped}. Images are not interpreted."
+            screenshotBatchStatus = "Added ${imported.size} screenshot(s); total ${screenshotEvidenceList.size}; skipped/limited ${skipped}. OCR runs on-device; extracted text is available for review."
         }
     }
 
