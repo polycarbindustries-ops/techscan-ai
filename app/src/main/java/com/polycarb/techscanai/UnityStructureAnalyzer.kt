@@ -34,14 +34,18 @@ object UnityStructureAnalyzer {
     const val MAX_TOTAL_HASH_BYTES = 64L * 1024 * 1024
     private val unityPatterns = listOf(
         Regex("(?i)^assets/bin/data/(globalgamemanagers|resources\\.assets|sharedassets[0-9]+\\.assets|level[0-9]+|boot\\.config)$"),
+        Regex("(?i)^assets/bin/data/(scriptingassemblies|runtimeinitializeonloads)\\.json$"),
+        Regex("(?i)^assets/config/(localadconfig|test)\\.json$"),
         Regex("(?i)^assets/bin/data/managed/.*\\.dll$"),
         Regex("(?i)^assets/bin/data/(il2cpp_data/metadata|managed/metadata)/global-metadata\\.dat$"),
-        Regex("(?i)^assets/bin/data/.*\\.(bundle|unity3d)$"),
+        Regex("(?i)^assets/bin/data/.*\\.(ab|assetbundle|bundle|unity3d)$"),
         Regex("(?i)^lib/[^/]+/libunity\\.so$"),
         Regex("(?i)^lib/[^/]+/libil2cpp\\.so$"),
         Regex("(?i)unityplayeractivity")
     )
     private val managedPattern = Regex("(?i)^assets/bin/data/managed/.*\\.dll$")
+    private val configPattern = Regex("(?i)^(assets/bin/data/(scriptingassemblies|runtimeinitializeonloads)\\.json|assets/bin/data/boot\\.config|assets/config/(localadconfig|test)\\.json)$")
+    private val bundlePattern = Regex("(?i)^assets/bin/data/.*\\.(ab|assetbundle|bundle|unity3d)$")
 
     fun analyze(baseApkPath: String, splitApkPaths: List<String> = emptyList()): UnityStructureResult {
         val containers = listOf("base" to baseApkPath) + splitApkPaths.mapIndexed { i, path -> "split-${i + 1}" to path }
@@ -125,6 +129,8 @@ object UnityStructureAnalyzer {
             }
         }
 
+        val configPaths = indicators.filter { configPattern.matches(it.substringAfter(":")) }
+        val assetBundlePaths = indicators.filter { bundlePattern.matches(it.substringAfter(":")) }
         val engineStatus = when {
             indicators.isEmpty() -> "NO_KNOWN_UNITY_PATHS_FOUND"
             indicators.any { it.contains("globalgamemanagers", true) || it.contains("libunity.so", true) || it.contains("global-metadata.dat", true) } -> "UNITY_INDICATORS_FOUND"
@@ -143,6 +149,9 @@ object UnityStructureAnalyzer {
             .put("truncated_containers", truncated)
             .put("indicator_paths", JSONArray(indicators.toList()))
             .put("managed_assembly_paths", JSONArray(assemblies.toList()))
+            .put("unity_configuration_paths", JSONArray(configPaths))
+            .put("asset_bundle_paths", JSONArray(assetBundlePaths))
+            .put("semantic_parsing_status", "NOT_PERFORMED_INVENTORY_ONLY")
             .put("artifact_byte_identity", artifactJson)
             .put("hash_budget", JSONObject()
                 .put("max_bytes_per_file", MAX_HASH_BYTES_PER_FILE)
@@ -158,6 +167,8 @@ object UnityStructureAnalyzer {
             appendLine("Containers truncated at $MAX_ENTRIES_PER_CONTAINER entries: $truncated")
             appendLine("Unity indicator paths recorded: ${indicators.size}")
             appendLine("Managed assembly paths recorded: ${assemblies.size}")
+            appendLine("Unity configuration paths recorded: ${configPaths.size} (content parsing NOT_PERFORMED)")
+            appendLine("AssetBundle paths recorded: ${assetBundlePaths.size} (bundle parsing NOT_PERFORMED)")
             appendLine("Artifact metadata records: ${artifacts.size}")
             appendLine("Bytes SHA-256 hashed: $totalHashedBytes (per-file cap $MAX_HASH_BYTES_PER_FILE; total cap $MAX_TOTAL_HASH_BYTES)")
             appendLine()
@@ -169,13 +180,21 @@ object UnityStructureAnalyzer {
             if (assemblies.isEmpty()) appendLine("No Managed/*.dll paths were observed within inspected bounds.")
             else assemblies.forEach { appendLine("- $it") }
             appendLine()
+            appendLine("[UNITY CONFIGURATION FILE PATHS — INVENTORY ONLY]")
+            if (configPaths.isEmpty()) appendLine("No recognized Unity configuration paths found within inspected bounds.")
+            else configPaths.forEach { appendLine("- $it") }
+            appendLine()
+            appendLine("[ASSETBUNDLE PATHS — INVENTORY ONLY]")
+            if (assetBundlePaths.isEmpty()) appendLine("No recognized AssetBundle paths found within inspected bounds.")
+            else assetBundlePaths.forEach { appendLine("- $it") }
+            appendLine()
             appendLine("[UNITY ARTIFACT BYTE IDENTITY]")
             artifacts.forEach { item ->
                 appendLine("- ${item.apkRole}:${item.path} | bytes=${item.declaredBytes} | crc32=${item.crc32} | sha256=${item.sha256 ?: "NOT_HASHED"} | ${item.hashStatus}")
             }
             appendLine()
             appendLine("[LIMITATIONS]")
-            appendLine("This remains a bounded ZIP inventory and byte-identity pass. It does not parse Unity serialized assets, scenes, prefabs, bundles, textures, meshes, animation controllers, scripts, IL2CPP metadata, game rules or runtime object graphs.")
+            appendLine("This remains a bounded ZIP inventory and byte-identity pass. Unity configuration and AssetBundle files are identified by path only; their contents, serialized assets, scenes, prefabs, textures, meshes, animation controllers, scripts, IL2CPP metadata tables, game rules and runtime object graphs are not parsed.")
             appendLine("Managed DLL path presence and hashes do not reveal source code or prove the assembly is active. No code is executed, decrypted or bypassed.")
             appendLine("Exact gameplay, UI navigation, multiplayer/server behavior and original project structure remain UNKNOWN unless supported by separate authorized evidence.")
         }
