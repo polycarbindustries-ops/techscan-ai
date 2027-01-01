@@ -186,4 +186,33 @@ class EvidenceBundleExporterTest {
         assertManifestHashes(entries)
     }
 
+    @Test
+    fun sanitizesBatchScreenshotPathsAndPreservesVideoFrameProvenance() {
+        val imageBytes = byteArrayOf(7, 8, 9)
+        val frame = ScreenshotEvidence(
+            fileName = "../..//private..capture.webp",
+            mimeType = "image/webp",
+            bytes = imageBytes,
+            sha256 = sha256(imageBytes),
+            addedAtUtc = "2027-01-01T00:00:00Z",
+            sourceType = "VIDEO_FRAME",
+            sourceVideoName = "sample.mp4",
+            frameTimestampMs = 2_500L
+        )
+        val entries = unzip(EvidenceBundleExporter.build(
+            report = "FINAL", evidenceJson = "{}", evidenceCsv = "field,value",
+            masterPrompt = "MASTER", screenshot = null,
+            additionalScreenshots = listOf(frame)
+        ))
+        val imagePath = entries.keys.single { it.startsWith("screenshots/") }
+        assertEquals("screenshots/batch-1-private_capture.webp", imagePath)
+        assertFalse(imagePath.contains("../"))
+        val manifest = JSONObject(String(entries.getValue("manifest.json"), Charsets.UTF_8))
+        val metadata = manifest.getJSONArray("screenshots").getJSONObject(0)
+        assertEquals("VIDEO_FRAME", metadata.getString("source_type"))
+        assertEquals("sample.mp4", metadata.getString("source_video_name"))
+        assertEquals(2_500L, metadata.getLong("frame_timestamp_ms"))
+        assertManifestHashes(entries)
+    }
+
 }

@@ -67,7 +67,7 @@ object EvidenceBundleExporter {
                 else -> "png"
             }
             val raw = shot.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(70)
-            val safe = raw.substringBeforeLast('.', raw).replace(Regex("\\\\.{2,}"), "_").trim('.').ifBlank { "screen" }
+            val safe = raw.substringBeforeLast('.', raw).replace(Regex("\\.{2,}"), "_").trim('.').ifBlank { "screen" }
             files["screenshots/batch-${index + 1}-${safe}.${ext}"] = shot.bytes
         }
         if (deepResearchPrompt.isNotBlank()) files["deep_research_prompt.txt"] = deepResearchPrompt.toByteArray(Charsets.UTF_8)
