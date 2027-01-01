@@ -49,8 +49,11 @@ class ExternalToolReportAnalyzerTest {
         }
         val result = ExternalToolReportAnalyzer.importFiles(
             listOf(ExternalToolInput("bundle.zip", "application/zip", out.toByteArray())), "now")
-        assertEquals(1, result.records.size)
-        assertEquals("JADX", result.records.single().detectedTool)
+        assertEquals(2, result.records.size)
+        assertEquals("ZIP", result.records.first().format)
+        assertEquals("IMPORTED_UNVERIFIED", result.records.first().status)
+        assertEquals("JADX", result.records.last().detectedTool)
+        assertEquals(64, result.records.first().sha256.length)
         assertTrue(result.skipped >= 1)
     }
 
