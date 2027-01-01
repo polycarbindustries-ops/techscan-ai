@@ -1101,7 +1101,6 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Open target app for manual inspection") }
             Text(inspectionStatus, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = {
             Text("OPTIONAL ONLINE PUBLIC EVIDENCE", style = MaterialTheme.typography.titleMedium)
             Text("Paste a public HTTPS documentation or official information page. TechScan AI performs one bounded read-only fetch only after your confirmation. APK-discovered API/server URLs are clues only and are never contacted automatically.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(publicEvidenceUrl, { publicEvidenceUrl = it }, label = { Text("Public HTTPS documentation URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -1146,6 +1145,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (publicEvidenceBusy) "Fetching public evidence..." else "Fetch selected public page") }
             Text(publicEvidenceStatus, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = {
                 val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 captureConsent.launch(manager.createScreenCaptureIntent())
             }, modifier = Modifier.fillMaxWidth()) { Text("Capture visible screen") }
