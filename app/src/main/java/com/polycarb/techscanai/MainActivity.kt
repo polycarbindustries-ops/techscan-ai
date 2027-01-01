@@ -143,6 +143,10 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var externalToolImport by remember { mutableStateOf(ExternalToolReportAnalyzer.importFiles(emptyList(), java.time.Instant.now().toString())) }
     var externalImportBusy by remember { mutableStateOf(false) }
     var externalImportStatus by remember { mutableStateOf("Optional: import reports from JADX, Apktool, MobSF, Ghidra, IDA, Frida or Objection.") }
+    var authorizedServerEvidence by remember { mutableStateOf(AuthorizedServerEvidenceAnalyzer.import(emptyList(), null, java.time.Instant.now().toString(), false)) }
+    var authorizedServerImportBusy by remember { mutableStateOf(false) }
+    var authorizedServerAuthorizationConfirmed by remember { mutableStateOf(false) }
+    var authorizedServerImportStatus by remember { mutableStateOf("Optional: import DNS, TLS, OpenAPI or server logs only for systems you own or are authorized to assess.") }
     var inspectionStatus by remember { mutableStateOf("Launch the app to inspect visible screens, then return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
@@ -275,6 +279,48 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     externalImportStatus = "External report import failed: ${e.javaClass.simpleName}"
                 } finally {
                     externalImportBusy = false
+                }
+            }
+        }
+    }
+
+    val authorizedServerEvidencePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) {
+            authorizedServerImportStatus = "Server evidence import cancelled."
+        } else {
+            authorizedServerImportBusy = true
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val inputs = mutableListOf<AuthorizedServerEvidenceInput>()
+                        var total = 0
+                        uris.take(AuthorizedServerEvidenceAnalyzer.MAX_FILES).forEach { uri ->
+                            val stream = context.contentResolver.openInputStream(uri)
+                                ?: throw IllegalStateException("A selected server evidence file could not be opened.")
+                            val (bytes, truncated) = stream.use {
+                                readSourceBounded(it, AuthorizedServerEvidenceAnalyzer.MAX_FILE_BYTES)
+                            }
+                            val overBudget = total + bytes.size > AuthorizedServerEvidenceAnalyzer.MAX_TOTAL_BYTES
+                            if (!overBudget) total += bytes.size
+                            inputs += AuthorizedServerEvidenceInput(
+                                uri.lastPathSegment?.substringAfterLast('/') ?: "server-evidence",
+                                context.contentResolver.getType(uri) ?: "application/octet-stream",
+                                bytes,
+                                truncated || overBudget
+                            )
+                        }
+                        val apkServerEvidence = ServerIntelligenceAnalyzer.analyze(emptyList())
+                        AuthorizedServerEvidenceAnalyzer.import(
+                            inputs, apkServerEvidence, java.time.Instant.now().toString(),
+                            authorizedServerAuthorizationConfirmed
+                        )
+                    }
+                    authorizedServerEvidence = result
+                    authorizedServerImportStatus = "Imported ${result.acceptedRecords} file(s); ${result.skippedRecords} skipped/limited. Claims remain unverified."
+                } catch (e: Exception) {
+                    authorizedServerImportStatus = "Server evidence import failed: ${e.javaClass.simpleName}"
+                } finally {
+                    authorizedServerImportBusy = false
                 }
             }
         }
@@ -772,9 +818,10 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         if (cleanRoomBrief.isNotBlank()) report += "\n\n" + cleanRoomBrief
         if (assetCollection != null) report += "\n\n" + assetCollection!!.report
         report += "\n\n" + externalToolImport.report
+        report += "\n\n" + authorizedServerEvidence.report
         val evidence = JSONObject().put("schema_version", "1.8")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "passive APK server intelligence (static URL/domain/provider/game-backend clues; no network access)", "research completeness and evidence quality audit")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "passive APK server intelligence (static URL/domain/provider/game-backend clues; no network access)", "user-supplied authorized DNS/TLS/API evidence import with redaction and passive APK host correlation (no network access)", "research completeness and evidence quality audit")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -812,6 +859,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("signing", JSONArray(packageMetadataAnalysis.signing))
                 .put("report", packageMetadataAnalysis.report))
             .put("server_intelligence", JSONObject(serverIntelligence.json))
+            .put("authorized_server_evidence", authorizedServerEvidence.json)
             .put("code_string_analysis", JSONObject()
                 .put("dex_files_parsed", codeClues.dexFilesParsed)
                 .put("native_files_sampled", codeClues.nativeFilesSampled)
@@ -935,6 +983,16 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (externalImportBusy) "Importing external reports..." else "Import external analysis reports (TXT / CSV / JSON / ZIP)") }
         Text(externalImportStatus, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Checkbox(checked = authorizedServerAuthorizationConfirmed, onCheckedChange = { authorizedServerAuthorizationConfirmed = it })
+            Text("I own these systems or have permission to assess them", style = MaterialTheme.typography.bodySmall)
+        }
+        OutlinedButton(
+            onClick = { authorizedServerEvidencePicker.launch(arrayOf("text/plain", "application/json", "text/csv", "application/octet-stream")) },
+            enabled = !authorizedServerImportBusy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (authorizedServerImportBusy) "Importing server evidence..." else "Import authorized DNS / TLS / API evidence") }
+        Text(authorizedServerImportStatus, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { screenshotPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) {
             Text("Import reviewed screenshot")
         }
