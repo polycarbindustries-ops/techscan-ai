@@ -18,6 +18,8 @@ object DeepResearchPromptBuilder {
             "DEX/native inventories and bounded code-string clues",
             "DEX class/method and Smali-like structural listings",
             "Static DEX invoke-reference index linking encoded caller/callee method references (not runtime call proof)",
+            "Native ELF library inventory, ABI and machine metadata, symbol names/bindings and dynamic dependency names (metadata only; not runtime resolution or function behavior)",
+            "Base APK and matching split APK inventory, with package/version consistency and per-file provenance",
             "Decoded Android binary XML and resources.arsc samples",
             "Evidence coverage, collection methods and limitations",
             "Authorized source-project analysis, dependency manifests and cross-references (if supplied)",
@@ -46,10 +48,12 @@ object DeepResearchPromptBuilder {
             appendLine("3. Reconstruct the app's purpose, architecture, modules, screens, user journeys, state transitions, data models, assets, dependencies, platform integrations, permissions, monetization clues, network indicators and operational constraints only to the extent supported.")
             appendLine("4. Identify every small detail that may matter: naming clues, resource keys, layouts, navigation, configuration, strings, file formats, dependency declarations, error messages, accessibility/localization clues, build metadata and version compatibility.")
             appendLine("5. Inspect the static DEX invoke-reference index as a bounded map of encoded caller/callee references. Group repeated callees and identify candidate subsystem boundaries, but never call it a complete or runtime call graph. Distinguish static invoke references from observed execution.")
-            appendLine("6. Research missing context using lawful public sources where browsing is available: official documentation, publisher pages, public repositories, release notes, standards and reputable technical references. Cite exact URLs, publication/update dates and access dates. Label external evidence separately from the supplied app evidence.")
-            appendLine("7. Compare sources and versions. Record contradictions, stale sources, ambiguous matches and confidence changes. Do not infer private APIs, credentials, hidden endpoints or server behaviour.")
-            appendLine("8. For assets, do not assume that inclusion in an APK grants reuse rights. Mark licence/ownership UNKNOWN unless independently verified. Only independently verified Public Domain/CC0 material can enter a reuse-safe list.")
-            appendLine("9. Suggest additional safe, authorized observations or tests that would close the highest-value evidence gaps. Do not bypass authentication, DRM, access controls, private storage or rate limits; do not execute imported code.")
+            appendLine("6. Analyze native ELF evidence by library path and ABI. Correlate parsed dynamic dependency names, SONAME values, symbol names, symbol binding/type and hashes with DEX references, package components and engine clues only as candidate relationships. A symbol name is not implementation, a dependency string is not proof of successful loading, and static metadata does not prove a feature executes.")
+            appendLine("7. If base and split APKs are present, keep each file's path, package/version identity and role distinct. Explain which inventories came from the base and which came from splits. Do not assume a selected set is complete merely because the package/version match; report missing or ambiguous split roles as UNKNOWN.")
+            appendLine("8. Research missing context using lawful public sources where browsing is available: official documentation, publisher pages, public repositories, release notes, standards and reputable technical references. Cite exact URLs, publication/update dates and access dates. Label external evidence separately from the supplied app evidence.")
+            appendLine("9. Compare sources and versions. Record contradictions, stale sources, ambiguous matches and confidence changes. Do not infer private APIs, credentials, hidden endpoints or server behaviour.")
+            appendLine("10. For assets, do not assume that inclusion in an APK grants reuse rights. Mark licence/ownership UNKNOWN unless independently verified. Only independently verified Public Domain/CC0 material can enter a reuse-safe list.")
+            appendLine("11. Suggest additional safe, authorized observations or tests that would close the highest-value evidence gaps. Do not bypass authentication, DRM, access controls, private storage or rate limits; do not execute imported code.")
             appendLine()
             appendLine("[REQUIRED DELIVERABLES]")
             appendLine("A. Executive summary with scope and confidence.")
