@@ -33,6 +33,7 @@ object AuthorizedServerEvidenceAnalyzer {
     private val url = Regex("""(?i)https?://[A-Za-z0-9.-]+(?::\d{1,5})?(?:/[^\s"'<>]*)?""")
     private val hostLine = Regex("""(?i)(?:host|hostname|domain|name|server_name)\s*[:=]\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,24})""")
     private val dnsLine = Regex("""(?i)(?:^|\s)(?:A|AAAA|CNAME|NS|MX)\s+(?:[0-9]+\s+)?(?:IN\s+)?([A-Za-z0-9.-]+\.[A-Za-z]{2,24})""")
+    private val dnsAnswerLine = Regex("""(?im)^([A-Za-z0-9.-]+\.[A-Za-z]{2,24})\.?\s+(?:[0-9]+\s+)?(?:IN\s+)?(?:A|AAAA|CNAME|NS|MX)\s+""")
     private val tlsLine = Regex("""(?i)(subject|issuer|not before|not after|valid from|valid to|sha-?256 fingerprint)\s*[:=]\s*([^\r\n]{1,300})""")
     private val pathKey = setOf("path", "paths", "url", "uri", "endpoint", "servers", "host", "hostname", "domain", "name")
 
@@ -73,6 +74,7 @@ object AuthorizedServerEvidenceAnalyzer {
                 }
                 hostLine.findAll(raw).take(MAX_RECORDS).forEach { hosts.add(it.groupValues[1].lowercase().trimEnd('.')) }
                 dnsLine.findAll(raw).take(MAX_RECORDS).forEach { hosts.add(it.groupValues[1].lowercase().trimEnd('.')) }
+                dnsAnswerLine.findAll(raw).take(MAX_RECORDS).forEach { hosts.add(it.groupValues[1].lowercase().trimEnd('.')) }
                 tlsLine.findAll(raw).take(100).forEach { tls.add(redact(it.value).take(320)) }
                 if (structured != null) collectJsonHosts(structured, hosts, urls, 0)
                 val safePreview = redact(raw).take(2500)
