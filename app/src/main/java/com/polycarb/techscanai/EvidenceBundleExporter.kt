@@ -51,7 +51,7 @@ object EvidenceBundleExporter {
             "screenshots/" + safeName + "." + extension
         }
         if (screenshot != null && screenshotPath != null) files[screenshotPath] = screenshot.bytes
-        val extraScreenshots = additionalScreenshots.distinctBy { it.sha256 }.filterNot { it.sha256 == screenshot?.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
+        val extraScreenshots = additionalScreenshots.distinctBy { it.sha256 }.filterNot { it.sha256 == screenshot?.sha256 }.take((VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS - if (screenshot != null) 1 else 0).coerceAtLeast(0))
         extraScreenshots.forEachIndexed { index, shot ->
             val ext = when (shot.mimeType.lowercase()) { "image/jpeg", "image/jpg" -> "jpg"; "image/webp" -> "webp"; else -> "png" }
             val safe = shot.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(70).substringBeforeLast('.', shot.fileName).replace(Regex("\\.{2,}"), "_").trim('.').ifBlank { "screen" }
