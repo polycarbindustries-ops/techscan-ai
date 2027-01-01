@@ -932,6 +932,29 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             OutlinedTextField(observations, { observations = it }, label = { Text("Gameplay or screen observations") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             Text("For useful runtime evidence, record: screen name | action taken | expected result | observed result | screenshot reference. These are user observations, not automatic tests.", style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(notes, { notes = it }, label = { Text("Personal notes") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("FINAL REPORT & GENERATION", style = MaterialTheme.typography.titleMedium)
+                    if (report.isBlank()) {
+                        Text(
+                            if (isScanning) "Technical scan chal raha hai. Scan complete hone par final report aur ChatGPT dossier automatically generate honge."
+                            else "Final report abhi generate nahi hui. Pehle upar 'Scan technical evidence' dabayein. Scan complete hote hi report, validation aur single-file ChatGPT dossier yahin available honge.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (isScanning) "Final report generation in progress..." else "Final report: scan required")
+                        }
+                    } else {
+                        Text("Final report generated. Neeche export controls available hain.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             if (report.isNotBlank()) {
                 Button(onClick = { onExport("txt", report) }, modifier = Modifier.fillMaxWidth()) { Text("Export final ChatGPT report (.txt)") }
                 Text("Final ChatGPT report ready. Includes evidence provenance, source analysis, coverage, unknowns, and pre-export validation.")
