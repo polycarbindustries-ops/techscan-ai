@@ -29,11 +29,11 @@ object AuthorizedServerEvidenceAnalyzer {
     const val MAX_TOTAL_BYTES = 10 * 1024 * 1024
     const val MAX_RECORDS = 500
     const val MAX_TEXT_CHARS = 100_000
-    private val secret = Regex("""(?i)(authorization\\s*[:=]\\s*(?:bearer\\s+)?|(?:access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|password|passwd|signature|session[_-]?token)\\s*["']?\\s*[:=]\\s*["']?)[^\\s,"'&}]+""")
-    private val url = Regex("""(?i)https?://[A-Za-z0-9.-]+(?::\\d{1,5})?(?:/[^\\s"'<>]*)?""")
-    private val hostLine = Regex("""(?i)(?:host|hostname|domain|name|server_name)\\s*[:=]\\s*([A-Za-z0-9.-]+\\.[A-Za-z]{2,24})""")
-    private val dnsLine = Regex("""(?i)(?:^|\\s)(?:A|AAAA|CNAME|NS|MX)\\s+(?:[0-9]+\\s+)?(?:IN\\s+)?([A-Za-z0-9.-]+\\.[A-Za-z]{2,24})""")
-    private val tlsLine = Regex("""(?i)(subject|issuer|not before|not after|valid from|valid to|sha-?256 fingerprint)\\s*[:=]\\s*([^\\r\\n]{1,300})""")
+    private val secret = Regex("""(?i)(authorization\s*[:=]\s*(?:bearer\s+)?|(?:access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|password|passwd|signature|session[_-]?token)\s*["']?\s*[:=]\s*["']?)[^\s,"'&}]+""")
+    private val url = Regex("""(?i)https?://[A-Za-z0-9.-]+(?::\d{1,5})?(?:/[^\s"'<>]*)?""")
+    private val hostLine = Regex("""(?i)(?:host|hostname|domain|name|server_name)\s*[:=]\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,24})""")
+    private val dnsLine = Regex("""(?i)(?:^|\s)(?:A|AAAA|CNAME|NS|MX)\s+(?:[0-9]+\s+)?(?:IN\s+)?([A-Za-z0-9.-]+\.[A-Za-z]{2,24})""")
+    private val tlsLine = Regex("""(?i)(subject|issuer|not before|not after|valid from|valid to|sha-?256 fingerprint)\s*[:=]\s*([^\r\n]{1,300})""")
     private val pathKey = setOf("path", "paths", "url", "uri", "endpoint", "servers", "host", "hostname", "domain", "name")
 
     fun import(
@@ -154,7 +154,7 @@ object AuthorizedServerEvidenceAnalyzer {
                             urls.add(safe)
                             runCatching { java.net.URI(safe).host?.lowercase() }.getOrNull()?.let { hosts.add(it) }
                         }
-                        if (child.matches(Regex("""(?i)[A-Za-z0-9.-]+\\.[A-Za-z]{2,24}"""))) hosts.add(child.lowercase())
+                        if (child.matches(Regex("""(?i)[A-Za-z0-9.-]+\.[A-Za-z]{2,24}"""))) hosts.add(child.lowercase())
                     }
                     collectJsonHosts(child, hosts, urls, depth + 1)
                 }
