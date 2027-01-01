@@ -11,7 +11,7 @@ class ScreenshotEvidenceLedgerMapperTest {
         videoName: String = "",
         timestamp: Long? = null
     ): ScreenshotEvidence {
-        val bytes = byteArrayOf(1, 2, 3, 4)
+        val bytes = name.toByteArray()
         return ScreenshotEvidence(
             name, "image/png", bytes, EvidenceBundleExporter.sha256(bytes), "2027-01-01T00:00:00Z",
             ocrText = text, ocrStatus = if (text.isBlank()) "COMPLETED_NO_TEXT_DETECTED" else "COMPLETED_LATIN_TEXT_DETECTED",
