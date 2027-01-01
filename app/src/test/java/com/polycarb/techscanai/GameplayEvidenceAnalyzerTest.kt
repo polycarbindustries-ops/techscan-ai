@@ -42,6 +42,15 @@ class GameplayEvidenceAnalyzerTest {
         assertEquals(GameplayEvidenceAnalyzer.MAX_RECORDS, result.observations.size)
         assertTrue(result.json.getBoolean("records_truncated"))
     }
+    @Test
+    fun parsesOptionalDestinationScreenWithoutClaimingVerification() {
+        val result = GameplayEvidenceAnalyzer.analyze("Home | Tap Play | Game opens | Game screen shown | home.png | Game")
+        val item = result.observations.single()
+        assertEquals("Game", item.destinationScreen)
+        assertEquals("Game", result.json.getJSONArray("observations").getJSONObject(0).getString("destination_screen"))
+        assertTrue(result.report.contains("Destination screen: Game"))
+    }
+
 }
     @Test
     fun parsesOptionalDestinationScreenWithoutClaimingVerification() {
