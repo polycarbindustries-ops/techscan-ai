@@ -178,7 +178,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                         val copiedFiles = mutableListOf<java.io.File>()
                         try {
                             var totalBytes = 0L
-                            val archives = uris.mapIndexed { index, uri ->
+                            val archives = uris.mapIndexed { index: Int, uri: android.net.Uri ->
                                 val file = java.io.File(context.cacheDir, "techscan-import-${System.currentTimeMillis()}-${index}.apk")
                                 copiedFiles += file
                                 val input = context.contentResolver.openInputStream(uri)
@@ -204,7 +204,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                                 @Suppress("DEPRECATION")
                                 val archive = pm.getPackageArchiveInfo(file.absolutePath, archiveFlags)
                                     ?: throw IllegalArgumentException("One selected file is not a readable APK.")
-                                file to archive                                file to archive
+                                file to archive
                             }
                             val parts = archives.map { (file, archive) ->
                                 val signerBytes = if (android.os.Build.VERSION.SDK_INT >= 28) {
@@ -217,8 +217,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                                     filePath = file.absolutePath,
                                     packageName = archive.packageName,
                                     versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong(),
-                                    splitName = archive.splitNames?.singleOrNull(),
-                                    isBase = archive.splitNames.isNullOrEmpty(),
+                                    splitName = archive.applicationInfo?.splitName,
+                                    isBase = archive.applicationInfo?.splitName.isNullOrBlank(),
                                     signerSha256 = signerBytes.map { bytes -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } }.toSet()
                                 )
                             }
