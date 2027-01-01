@@ -687,6 +687,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         }
 
         val ledger = EvidenceLedgerBuilder.build(ledgerEntries)
+        val contradictionReviewReport = EvidenceContradictionAnalyzer.buildReport(ledger.entries)
         val verifiedEvidenceCount = ledger.entries.count { it.label == "VERIFIED" }
         val probableEvidenceCount = ledger.entries.count { it.label == "PROBABLE" }
         val unknownEvidenceCount = ledger.entries.count { it.label == "UNKNOWN" }
@@ -904,6 +905,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         report += "\n\n## Scan evidence counts and analyzer status\n\n" + finalEvidenceSummaryText
         report += "\n\n" + visualWorkflowEvidence.report
         report += "\n\n" + ledger.markdown
+        report += "\n\n" + contradictionReviewReport
         report += "\n\n" + (sourceArchitectureReport.ifBlank { "SOURCE ARCHITECTURE MAP: UNKNOWN — no authorized source project was imported." })
         report += "\n\n" + researchGapReport
         if (cleanRoomBrief.isNotBlank()) report += "\n\n" + cleanRoomBrief
@@ -912,7 +914,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         report += "\n\n" + authorizedServerEvidence.report
         val evidence = JSONObject().put("schema_version", "1.8")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "passive APK server intelligence (static URL/domain/provider/game-backend clues; no network access)", "user-supplied authorized DNS/TLS/API evidence import with redaction and passive APK host correlation (no network access)", "research completeness and evidence quality audit")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "passive APK server intelligence (static URL/domain/provider/game-backend clues; no network access)", "user-supplied authorized DNS/TLS/API evidence import with redaction and passive APK host correlation (no network access)", "research completeness and evidence quality audit", "same-category and same-locator heuristic contradiction candidate review"))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -1060,6 +1062,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("total_bytes", readableAssetAnalysis.totalBytes)
                 .put("report", readableAssetAnalysis.report))
             .put("evidence_ledger", JSONObject(ledger.json))
+            .put("evidence_contradiction_review", contradictionReviewReport)
             .put("source_architecture_map", sourceArchitectureReport)
             .put("research_gap_analysis", researchGapReport)
             .put("universal_app_profile_report", universalProfile.report)
