@@ -35,7 +35,7 @@ object VisualWorkflowEvidenceAnalyzer {
                 .put("mime_type", shot.mimeType).put("bytes", shot.bytes.size).put("sha256", shot.sha256)
                 .put("added_at_utc", shot.addedAtUtc).put("image_header_analysis", metadata.toJson())
                 .put("visual_interpretation", "NOT_PERFORMED")
-                .put("ocr_status", "NOT_AVAILABLE").put("status", "USER_SELECTED_IMAGE_BYTES_ONLY")
+                .put("ocr_status", shot.ocrStatus).put("ocr_text", shot.ocrText).put("ocr_line_count", shot.ocrLineCount).put("status", "USER_SELECTED_IMAGE_WITH_ON_DEVICE_OCR")
         }
         val duplicateGroups = shots.groupBy { it.sha256.lowercase() }.values
             .filter { it.size > 1 }.map { group -> JSONObject()
@@ -49,11 +49,12 @@ object VisualWorkflowEvidenceAnalyzer {
                 .put("status", "USER_REPORTED_SCREEN_NAME").put("visual_confirmation", false) }))
             .put("transitions", JSONArray(transitions)).put("screenshots", JSONArray(shotJson))
             .put("screenshot_duplicate_groups", JSONArray(duplicateGroups))
-            .put("screenshot_header_analysis", "PNG/JPEG/GIF/WEBP/BMP container dimensions and signature only; no pixel decoding or OCR")
+            .put("screenshot_header_analysis", "PNG/JPEG/GIF/WEBP/BMP container dimensions and signature parsed from headers")
+            .put("ocr_engine", "Google ML Kit bundled Latin text recognizer; on-device processing; no image upload")
             .put("screen_count", screens.size).put("transition_count", transitions.size)
             .put("linked_observation_count", linked).put("unlinked_observation_count", transitions.size - linked)
             .put("truncated", screenshots.size > MAX_SCREENSHOTS || observations.size > MAX_OBSERVATIONS)
-            .put("interpretation_policy", "No OCR or image interpretation is performed. Screen names, actions and outcomes come from user-entered observations. Screenshot hashes establish byte identity only.")
+            .put("interpretation_policy", "OCR is performed locally for imported screenshots; screen names, actions and outcomes remain user-entered observations. Screenshot hashes establish byte identity only.")
         val report = buildString {
             appendLine("SCREENSHOT & SCREEN-TO-SCREEN WORKFLOW EVIDENCE")
             appendLine("Screens named in observations: ${screens.size}")
@@ -80,13 +81,15 @@ object VisualWorkflowEvidenceAnalyzer {
                 val dimensions = if (meta.isNull("width") || meta.isNull("height")) "UNKNOWN" else "${meta.getInt("width")}x${meta.getInt("height")}"
                 appendLine("- ${item.getString("file_name")} | ${item.getString("mime_type")} | ${item.getInt("bytes")} bytes | SHA-256 ${item.getString("sha256")}")
                 appendLine("  Header: ${meta.getString("format")} | $dimensions | ${meta.getString("status")}")
-                appendLine("  OCR / pixel interpretation: NOT PERFORMED")
+                appendLine("  OCR: ${item.optString("ocr_status", "NOT_RUN")} | lines=${item.optInt("ocr_line_count", 0)}")
+                val extracted = item.optString("ocr_text", "")
+                if (extracted.isNotBlank()) appendLine("  Extracted text (redacted preview): ${extracted.take(1200).replace("\n", " | ")}")
             }
             appendLine("Byte-identical duplicate groups: ${duplicateGroups.size} (reported, not removed)")
             appendLine("\n[LIMITATIONS]")
             appendLine("A filename match links a user-entered reference to an imported file; it does not prove the image depicts the claimed screen or action.")
             appendLine("Destination screens are populated only from the optional sixth user-entered field; they remain user-reported, not independently verified.")
-            appendLine("PNG/JPEG/GIF/WEBP/BMP dimensions and container signatures are inspected from headers only. No pixel decoding, OCR, navigation automation, target-app interaction or private server inspection is performed.\nByte-identical hashes identify exact duplicate files only; they do not identify visually similar images.")
+            appendLine("PNG/JPEG/GIF/WEBP/BMP dimensions and container signatures are inspected from headers only. Pixel content is processed locally by bundled ML Kit OCR only; no image upload occurs. OCR can be inaccurate and may miss text. Extracted text is bounded and common email/phone/token patterns are redacted; review before sharing. No navigation automation, target-app interaction or private server inspection is performed.\nByte-identical hashes identify exact duplicate files only; they do not identify visually similar images.")
         }
         return VisualWorkflowEvidenceResult(report, json, screens.size, linked, transitions.size - linked)
     }
