@@ -62,6 +62,21 @@ class VisualWorkflowEvidenceAnalyzerTest {
         assertEquals("NOT_RUN", first.getString("ocr_status"))
     }
 
+    @Test fun recordsVideoFrameSourceAndTimestampExplicitly() {
+        val bytes = byteArrayOf(4, 5, 6)
+        val shot = ScreenshotEvidence(
+            "video_demo_at_1250ms.jpg", "image/jpeg", bytes,
+            EvidenceBundleExporter.sha256(bytes), "now",
+            sourceType = "VIDEO_FRAME", sourceVideoName = "demo.mp4", frameTimestampMs = 1_250L
+        )
+        val result = VisualWorkflowEvidenceAnalyzer.analyze(emptyList(), listOf(shot))
+        val item = result.json.getJSONArray("screenshots").getJSONObject(0)
+        assertEquals("VIDEO_FRAME", item.getString("source_type"))
+        assertEquals("demo.mp4", item.getString("source_video_name"))
+        assertEquals(1_250L, item.getLong("frame_timestamp_ms"))
+        assertTrue(result.report.contains("timestamp=1250 ms"))
+    }
+
     @Test fun includesOnDeviceOcrTextAndStatusInScreenshotEvidence() {
         val bytes = byteArrayOf(1, 2, 3)
         val shot = ScreenshotEvidence(
