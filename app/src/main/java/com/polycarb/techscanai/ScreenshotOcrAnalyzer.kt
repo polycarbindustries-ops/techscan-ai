@@ -63,7 +63,6 @@ object ScreenshotOcrAnalyzer {
                 val safe = redactLikelyPersonalData(raw)
                 val lines = latin.textBlocks.sumOf { block -> block.lines.size } +
                     devanagari.textBlocks.sumOf { block -> block.lines.size }
-                val detected = latinText.isNotBlank() || devanagariText.isNotBlank()
                 val status = when {
                     latinText.isNotBlank() && devanagariText.isNotBlank() -> "COMPLETED_LATIN_AND_DEVANAGARI_TEXT_DETECTED"
                     latinText.isNotBlank() -> "COMPLETED_LATIN_TEXT_DETECTED"
