@@ -160,6 +160,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var screenshotEvidenceList by remember { mutableStateOf<List<ScreenshotEvidence>>(emptyList()) }
     var screenshotBatchStatus by remember { mutableStateOf("No additional screenshots imported.") }
     var screenshotStatus by remember { mutableStateOf("No screenshot attached. Import only a screenshot you've reviewed and intend to share.") }
+    var videoFrameStatus by remember { mutableStateOf("No video frames imported. Select a video you are authorized to inspect.") }
     var researchPackAuditReport by remember { mutableStateOf("Bundle integrity not checked yet.") }
     var showAdvancedExports by remember { mutableStateOf(false) }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
@@ -403,6 +404,43 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                 else { retainedBytes += shot.bytes.size; true }
             }
             screenshotBatchStatus = "Added ${imported.size} screenshot(s); total ${screenshotEvidenceList.size}; skipped/limited ${skipped}. OCR runs on-device; extracted text is available for review."
+        }
+    }
+
+    val videoFramePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) videoFrameStatus = "Video import cancelled."
+        else scope.launch {
+            videoFrameStatus = "Checking video limits and extracting a small local frame sample..."
+            try {
+                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                if (!mime.startsWith("video/")) throw IllegalArgumentException("Choose a supported video file.")
+                val extracted = withContext(Dispatchers.IO) { VideoFrameEvidenceAnalyzer.extract(context, uri) }
+                if (extracted.status != "FRAMES_EXTRACTED") {
+                    videoFrameStatus = "${extracted.status}: ${extracted.detail}"
+                } else {
+                    val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "selected-video"
+                    val safeVideoName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48).ifBlank { "selected-video" }
+                    val imported = extracted.frames.map { frame ->
+                        val ocr = ScreenshotOcrAnalyzer.analyze(frame.bytes)
+                        val fileName = "video_${safeVideoName}_at_${frame.timestampMs}ms.jpg"
+                        ScreenshotEvidence(
+                            fileName, "image/jpeg", frame.bytes, EvidenceBundleExporter.sha256(frame.bytes),
+                            java.time.Instant.now().toString(), ocr.text, ocr.status, ocr.lineCount
+                        )
+                    }
+                    var retainedBytes = screenshotEvidence?.bytes?.size ?: 0
+                    screenshotEvidenceList = (screenshotEvidenceList + imported)
+                        .distinctBy { it.sha256 }
+                        .take((VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS - if (screenshotEvidence != null) 1 else 0).coerceAtLeast(0))
+                        .filter { shot ->
+                            if (retainedBytes + shot.bytes.size > 30 * 1024 * 1024) false
+                            else { retainedBytes += shot.bytes.size; true }
+                        }
+                    videoFrameStatus = "${extracted.detail} Added ${imported.size} frame record(s); retained screenshot/frame records: ${screenshotEvidenceList.size}. OCR is local; review extracted text before export."
+                }
+            } catch (e: Exception) {
+                videoFrameStatus = "Video import failed: ${e.message ?: e.javaClass.simpleName}"
+            }
         }
     }
 
@@ -1099,6 +1137,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         Text(screenshotStatus, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { screenshotBatchPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) { Text("Import multiple screen screenshots (up to 50)") }
         Text(screenshotBatchStatus, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { videoFramePicker.launch(arrayOf("video/mp4", "video/webm", "video/3gpp", "video/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Import video and extract up to 8 frames (5 min / 100 MB max)") }
+        Text(videoFrameStatus, style = MaterialTheme.typography.bodySmall)
         if (screenshotEvidence != null) {
             TextButton(onClick = { screenshotEvidence = null; screenshotStatus = "Screenshot removed from the pending evidence bundle." }) {
                 Text("Remove attached screenshot")
