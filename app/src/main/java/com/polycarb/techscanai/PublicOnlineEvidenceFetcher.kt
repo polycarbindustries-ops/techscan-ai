@@ -84,11 +84,13 @@ object PublicOnlineEvidenceFetcher {
 
             // OkHttp's custom DNS returns only the exact addresses checked above, so the
             // connection cannot perform a second hostname lookup and be DNS-rebound.
-            val pinnedDns = Dns { hostname ->
-                if (!hostname.equals(originalHost, ignoreCase = true)) {
-                    throw java.net.UnknownHostException("Only the validated original host is allowed.")
+            val pinnedDns = object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    if (!hostname.equals(originalHost, ignoreCase = true)) {
+                        throw java.net.UnknownHostException("Only the validated original host is allowed.")
+                    }
+                    return addresses
                 }
-                addresses
             }
             val client = OkHttpClient.Builder()
                 .dns(pinnedDns)
