@@ -54,6 +54,20 @@ class UniversalAppProfileAnalyzerTest {
         assertTrue(result.expectedResearchAreas.size <= 100)
     }
     @Test
+    fun boardCardIdentityOutranksGenericPuzzleResourceKeywords() {
+        val result = UniversalAppProfileAnalyzer.analyze(
+            "Ludo King", "com.king.ludoking", emptyList(),
+            listOf("assets/board/grid.png", "assets/tiles/token.png", "res/drawable/puzzle_badge.png"),
+            emptyList(), listOf("ludo board dice token multiplayer puzzle tile grid"),
+            "", "", ""
+        )
+        assertEquals("BOARD_CARD_GAME", result.primaryCategory)
+        assertTrue(result.expectedResearchAreas.contains("Turn sequence, valid actions and rule enforcement"))
+        assertTrue(result.expectedResearchAreas.contains("Randomness, shuffling, dice and reproducibility"))
+        assertTrue(result.json.getJSONArray("matched_signals").toString().contains("PUZZLE_GAME"))
+    }
+
+    @Test
     fun detectsBoardCardGameAndAddsRuleResearch() {
         val result = UniversalAppProfileAnalyzer.analyze(
             "Ludo Arena", "com.example.ludo", emptyList(), emptyList(), emptyList(),

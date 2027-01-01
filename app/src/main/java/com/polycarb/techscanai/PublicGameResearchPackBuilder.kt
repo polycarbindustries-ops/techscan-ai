@@ -36,7 +36,12 @@ object PublicGameResearchPackBuilder {
             "\"$safeName\" accessibility language supported devices official",
             "\"$safeName\" developer interview technical postmortem game engine",
             "\"$safeName\" public SDK integration developer documentation",
-            "\"$safeName\" known issues compatibility release notes"
+            "\"$safeName\" known issues compatibility release notes",
+            "\"$safeName\" game engine Unity Unreal developer technical",
+            "\"$safeName\" official community announcement event feature",
+            "\"$safeName\" public GitHub SDK package changelog",
+            "\"$safeName\" historical version update gameplay changes",
+            "\"$safeName\" accessibility support language devices"
         )
         val queryJson = JSONArray(queries.map { q ->
             JSONObject().put("query", q).put("status", "NOT_FETCHED_BY_APP")
@@ -62,6 +67,17 @@ You must perform fresh public-web research now; do not assume this Android app a
 Search queries to execute:
 ${queries.mapIndexed { i, q -> "${i + 1}. $q" }.joinToString("\n")}
 
+RESEARCH QUALITY PROTOCOL:
+- Resolve identity before researching: exact package name, developer/publisher, store listing, current version, platform and regional variants. Treat same-name games as separate candidates until package/publisher identity matches.
+- Source order: official publisher/developer pages and support docs; official app-store listing and release notes; official public repositories/SDK documentation; platform/vendor documentation; then independent reporting and community discussions as discovery leads. Never treat a search snippet or AI summary as a verified source.
+- For important or disputed claims, seek two genuinely independent source types. Copies of one press release, mirrors, affiliate pages and reposts are not independent corroboration.
+- Check relevant historical versions and update dates. Record exact page URLs, page titles, publisher, publication/update date, access date, and the exact claim supported. If a page cannot be opened, label it SEARCH_RESULT_ONLY or NO_ACCESS.
+- Use archives or historical snapshots only when relevant; distinguish archive capture time from original publication time. Do not claim a source was searched unless the search was actually executed.
+- For code/tool discovery, prefer official repositories and documentation. Check licence, supported formats, last release/activity, platform requirements, privacy/cloud-upload defaults and whether paid keys are required before recommending any tool. Do not run downloaded target code or unknown scripts.
+- Separate public product descriptions from implementation facts. Public marketing pages cannot establish hidden algorithms, server internals, anti-cheat design, exact random odds or private API behavior.
+- Build a source register, claim-to-source map, contradiction register, version timeline and a gap list. Mark NOT_FOUND only for a defined search that was actually run; otherwise use NOT_CHECKED or NO_ACCESS.
+- Keep the research free-only where possible. Do not assume paid APIs, subscriptions, cloud credits or private accounts are available.
+
 For every research prompt below:
 - Search public sources where useful; otherwise state why public information is unavailable.
 - Compare findings with this report's APK/static evidence and user-provided gameplay evidence.
@@ -83,6 +99,9 @@ FINAL OUTPUT:
 5. Contradiction register and confidence assessment.
 6. Original implementation specification, explicitly separating verified facts from assumptions.
 7. A refreshed machine-readable JSON evidence update.
+8. A source register with source class, publisher, exact URL, dates, access result and supported claims.
+9. A version timeline, contradiction register and explicit NOT_CHECKED / NO_ACCESS / NOT_FOUND coverage matrix.
+10. A prioritized next-step plan that uses only safe, authorized and free methods unless the user separately approves otherwise.
 """.trimIndent()
         val report = buildString {
             appendLine("TECHSCAN AI — PUBLIC WEB RESEARCH HANDOFF")
@@ -109,13 +128,22 @@ FINAL OUTPUT:
             appendLine(prompt)
         }
         val json = JSONObject()
-            .put("schema_version", "1.0")
+            .put("schema_version", "1.1")
             .put("app_name", safeName)
             .put("package_name", safePackage)
             .put("primary_category_candidate", primaryCategory)
             .put("secondary_category_candidates", JSONArray(secondaryCategories))
             .put("app_fetched_public_web", false)
             .put("research_queries", queryJson)
+            .put("research_quality_protocol", JSONArray(listOf(
+                "Resolve exact package and publisher identity before matching same-name games.",
+                "Prefer official primary sources; use independent sources for corroboration.",
+                "Record exact URLs, titles, publishers, publication/update dates and access dates.",
+                "Do not claim searches or checks that were not actually executed.",
+                "Distinguish NOT_FOUND, NOT_CHECKED, NO_ACCESS and SEARCH_RESULT_ONLY.",
+                "Do not infer private server internals or runtime behavior from public marketing text.",
+                "Check tool licences, maintenance, privacy, supported formats and free/paid requirements."
+            )))
             .put("prompt_count", plan.prompts.size)
             .put("prompt_ids", JSONArray(plan.prompts.map { it.id }))
             .put("all_initial_status", "UNKNOWN")
