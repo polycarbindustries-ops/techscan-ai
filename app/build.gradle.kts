@@ -41,6 +41,9 @@ dependencies {
     implementation("org.smali:dexlib2:2.5.2")
     // DNS-pinned public HTTPS fetching prevents a second DNS lookup from changing the destination.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Bundled on-device OCR; screenshot bytes are processed locally, not uploaded.
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
