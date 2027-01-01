@@ -16,7 +16,10 @@ data class ScreenshotEvidence(
     val addedAtUtc: String,
     val ocrText: String = "",
     val ocrStatus: String = "NOT_RUN",
-    val ocrLineCount: Int = 0
+    val ocrLineCount: Int = 0,
+    val sourceType: String = "USER_SELECTED_SCREENSHOT",
+    val sourceVideoName: String = "",
+    val frameTimestampMs: Long? = null
 )
 
 object EvidenceBundleExporter {
@@ -89,6 +92,9 @@ object EvidenceBundleExporter {
             .put("screenshots", JSONArray((listOfNotNull(screenshot) + extraScreenshots).map { shot -> JSONObject()
                 .put("original_name", shot.fileName).put("mime_type", shot.mimeType).put("bytes", shot.bytes.size)
                 .put("sha256", sha256(shot.bytes)).put("added_at_utc", shot.addedAtUtc)
+                .put("source_type", shot.sourceType)
+                .put("source_video_name", shot.sourceVideoName.ifBlank { JSONObject.NULL })
+                .put("frame_timestamp_ms", shot.frameTimestampMs ?: JSONObject.NULL)
                 .put("interpretation", "User-selected screenshot or sampled video-frame bytes; OCR may be included when completed locally, but semantic visual interpretation is not performed.") }))
             .put("screenshot", screenshot?.let {
                 JSONObject()
@@ -99,6 +105,9 @@ object EvidenceBundleExporter {
                     .put("bytes", it.bytes.size)
                     .put("sha256", sha256(it.bytes))
                     .put("added_at_utc", it.addedAtUtc)
+                    .put("source_type", it.sourceType)
+                    .put("source_video_name", it.sourceVideoName.ifBlank { JSONObject.NULL })
+                    .put("frame_timestamp_ms", it.frameTimestampMs ?: JSONObject.NULL)
                     .put("interpretation", "Image bytes are included as user-selected evidence; local OCR may be included, but TechScan AI does not perform semantic visual interpretation.")
             } ?: JSONObject().put("included", false).put("reason", "No screenshot was explicitly imported."))
             .put("limitations", JSONArray(listOf(
