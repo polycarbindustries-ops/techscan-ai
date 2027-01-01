@@ -202,6 +202,8 @@ object UnityStructureAnalyzer {
                 configRecords.add(UnityConfigRecord(role, entryPath, 0, "READ_FAILED", emptyList(), null, false))
             }
         }
+        val bundleHeaderRecords = UnityBundleHeaderAnalyzer.inspect(containers)
+
         val engineStatus = when {
             indicators.isEmpty() -> "NO_KNOWN_UNITY_PATHS_FOUND"
             indicators.any { it.contains("globalgamemanagers", true) || it.contains("libunity.so", true) || it.contains("global-metadata.dat", true) } -> "UNITY_INDICATORS_FOUND"
@@ -222,6 +224,7 @@ object UnityStructureAnalyzer {
             .put("managed_assembly_paths", JSONArray(assemblies.toList()))
             .put("unity_configuration_paths", JSONArray(configPaths))
             .put("asset_bundle_paths", JSONArray(assetBundlePaths))
+            .put("asset_bundle_header_analysis", UnityBundleHeaderAnalyzer.toJson(bundleHeaderRecords))
             .put("semantic_parsing_status", "NOT_PERFORMED_INVENTORY_ONLY")
             .put("unity_configuration_structure", JSONArray(configRecords.map { item -> JSONObject()
                 .put("apk_role", item.apkRole).put("path", item.path).put("bytes_read", item.bytesRead)
@@ -247,6 +250,8 @@ object UnityStructureAnalyzer {
             appendLine("Managed assembly paths recorded: ${assemblies.size}")
             appendLine("Unity configuration paths recorded: ${configPaths.size} (content parsing NOT_PERFORMED)")
             appendLine("AssetBundle paths recorded: ${assetBundlePaths.size} (bundle parsing NOT_PERFORMED)")
+            appendLine("AssetBundle headers inspected: ${bundleHeaderRecords.size} (payload blocks NOT_DECODED)")
+            bundleHeaderRecords.forEach { item -> appendLine("- ${item.apkRole}:${item.path} | signature=${item.signature} | status=${item.status} | Unity=${item.unityVersion ?: "UNKNOWN"}") }
             appendLine("Unity config structures inspected: ${configRecords.size}; bytes read: $totalConfigBytes")
             appendLine("Artifact metadata records: ${artifacts.size}")
             appendLine("Bytes SHA-256 hashed: $totalHashedBytes (per-file cap $MAX_HASH_BYTES_PER_FILE; total cap $MAX_TOTAL_HASH_BYTES)")
