@@ -150,6 +150,10 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var authorizedServerImportBusy by remember { mutableStateOf(false) }
     var authorizedServerAuthorizationConfirmed by remember { mutableStateOf(false) }
     var authorizedServerImportStatus by remember { mutableStateOf("Optional: import DNS, TLS, OpenAPI or server logs only for systems you own or are authorized to assess.") }
+    var publicEvidenceUrl by remember { mutableStateOf("") }
+    var publicEvidenceConsent by remember { mutableStateOf(false) }
+    var publicEvidenceBusy by remember { mutableStateOf(false) }
+    var publicEvidenceStatus by remember { mutableStateOf("Optional online mode: fetch a public documentation page you selected. No private endpoint scanning.") }
     var inspectionStatus by remember { mutableStateOf("Launch the app to inspect visible screens, then return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
@@ -473,6 +477,11 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         }
 
         val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        // Automatically collect bounded, read-only visual asset evidence during every scan.
+        // Unknown-rights files remain quarantined and are never approved for reuse.
+        val automaticAssetCollection = ApkVisualAssetCollector.collect(app.apkPath, app.splitApkPaths)
+        assetCollection = automaticAssetCollection
+        assetStatus = "Automatic scan collection: ${automaticAssetCollection.assets.size} assets • ${automaticAssetCollection.skipped} skipped • ${automaticAssetCollection.duplicates} duplicates. Unknown-rights files remain quarantined."
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
@@ -593,6 +602,13 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             app.label, app.packageName, app.permissions, entries.distinct(),
             fingerprints + architecture, codeClues.clues.map { it.value },
             observations, notes, sourceReport
+        )
+        val gameResearchPlan = UniversalGameResearchPromptEngine.build(
+            universalProfile.primaryCategory, universalProfile.secondaryCategories
+        )
+        val publicGameResearchPack = PublicGameResearchPackBuilder.build(
+            app.label, app.packageName, universalProfile.primaryCategory,
+            universalProfile.secondaryCategories, gameResearchPlan
         )
         val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt, universalProfile.primaryCategory)
         val mechanicsEvidence = GameMechanicsEvidenceAnalyzer.analyze(mechanicsNotes, collectedAt)
@@ -813,6 +829,9 @@ ${progressionEvidence.report}
 [UNIVERSAL APP & GAME INTELLIGENCE PROFILE]
 ${universalProfile.report}
 
+[PUBLIC WEB RESEARCH HANDOFF — QUERIES GENERATED, NOT FETCHED BY APP]
+${publicGameResearchPack.report}
+
 [USER NOTES]
 $notes
 
@@ -863,6 +882,16 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("il2cpp_metadata_analysis", JSONObject(il2cppMetadata.json))
             .put("research_completeness", JSONObject(completeness.json))
             .put("universal_app_profile", universalProfile.json)
+            .put("game_research_plan", JSONObject()
+                .put("detected_genre", gameResearchPlan.detectedGenre)
+                .put("prompt_count", gameResearchPlan.prompts.size)
+                .put("prompts", JSONArray(gameResearchPlan.prompts.map { item -> JSONObject()
+                    .put("id", item.id).put("domain", item.domain)
+                    .put("instruction", item.instruction).put("evidence_needed", item.evidenceNeeded)
+                    .put("methods", JSONArray(item.methods)).put("priority", item.priority)
+                    .put("status", "UNKNOWN") }))
+                .put("execution_policy", gameResearchPlan.executionPolicy))
+            .put("public_game_research", publicGameResearchPack.json)
             .put("external_tool_reports", externalToolImport.json)
             .put("apk_inventory", JSONArray(entries.distinct()))
             .put("package_metadata", JSONObject()
@@ -970,7 +999,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             !reportValidation.ready -> "FINAL CHECK INCOMPLETE — ${reportValidation.checks.count { it.passed }}/${reportValidation.checks.size} checks passed. Fix warnings before export."
             else -> dossierResult.status + " | Final checks: ${reportValidation.checks.count { it.passed }}/${reportValidation.checks.size} passed."
         }
-        deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes)
+        deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes) +
+            "\\n\\n[ADDITIONAL GAME-SPECIFIC PUBLIC WEB RESEARCH PROMPT]\\n" + publicGameResearchPack.chatGptPrompt
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached"), "evidence_total" to ledger.entries.size.toString(), "evidence_verified" to verifiedEvidenceCount.toString(), "evidence_probable" to probableEvidenceCount.toString(), "evidence_unknown" to unknownEvidenceCount.toString(), "evidence_assumed" to completeness.assumed.toString(), "duplicate_record_candidates" to completeness.duplicateRecords.toString(), "missing_provenance_records" to completeness.missingProvenanceRecords.toString(), "analyzer_stage_score_percent" to completeness.stageScore.toString(), "research_pack_integrity_at_scan" to "NOT_CHECKED").joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Review the Unity package path fingerprint and its limits, research-completeness report, evidence-quality metrics, analyzer execution states and research gaps. Never treat the analyzer-stage execution score as a percentage of the app understood. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Use the UNIVERSAL APP & GAME INTELLIGENCE PROFILE to choose the correct domain-specific research matrix. For games, inspect genre-specific mechanics, camera/world, entities, player roles, controls, rules/state transitions, AI, scoring/progression, win/loss/restart, audio/visuals and multiplayer. For puzzle games, separately inspect board topology, pieces, legal moves, objectives, hints, difficulty, generation and solvability. For non-game apps, map roles, screens, forms, workflows, data models, integrations, notifications, permissions, error recovery, offline behavior and business rules. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
@@ -1076,6 +1106,50 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Open target app for manual inspection") }
             Text(inspectionStatus, style = MaterialTheme.typography.bodySmall)
+            Text("OPTIONAL ONLINE PUBLIC EVIDENCE", style = MaterialTheme.typography.titleMedium)
+            Text("Paste a public HTTPS documentation or official information page. TechScan AI performs one bounded read-only fetch only after your confirmation. APK-discovered API/server URLs are clues only and are never contacted automatically.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(publicEvidenceUrl, { publicEvidenceUrl = it }, label = { Text("Public HTTPS documentation URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Checkbox(checked = publicEvidenceConsent, onCheckedChange = { publicEvidenceConsent = it })
+                Text("I confirm this is a public page I am allowed to access and it contains no passwords, tokens or private data.", style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(
+                onClick = {
+                    publicEvidenceBusy = true
+                    publicEvidenceStatus = "Fetching the selected public page with safety limits..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            PublicOnlineEvidenceFetcher.fetch(publicEvidenceUrl, publicEvidenceConsent)
+                        }
+                        publicEvidenceBusy = false
+                        publicEvidenceStatus = result.status
+                        if (result.success) {
+                            val combinedReport = report + "\n\n" + result.report
+                            report = combinedReport
+                            try {
+                                val root = JSONObject(jsonReport)
+                                root.put("full_text_report", combinedReport)
+                                val sources = root.optJSONArray("public_online_sources") ?: JSONArray()
+                                sources.put(JSONObject()
+                                    .put("url", result.sourceUrl)
+                                    .put("sha256", result.sha256)
+                                    .put("status", "EXTERNAL_UNVERIFIED")
+                                    .put("fetched_at_utc", java.time.Instant.now().toString()))
+                                root.put("public_online_sources", sources)
+                                jsonReport = root.toString(2)
+                                val dossier = ChatGptDossierBuilder.build(combinedReport, jsonReport)
+                                if (dossier.ready) chatGptDossier = dossier.content
+                                else dossierStatus = "Online evidence added; regenerate the dossier after checking: " + dossier.status
+                            } catch (e: Exception) {
+                                publicEvidenceStatus = "Page imported into readable report, but JSON update needs review: " + e.javaClass.simpleName
+                            }
+                        }
+                    }
+                },
+                enabled = !publicEvidenceBusy && publicEvidenceUrl.isNotBlank() && publicEvidenceConsent && report.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (publicEvidenceBusy) "Fetching public evidence..." else "Fetch selected public page") }
+            Text(publicEvidenceStatus, style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = {
                 val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 captureConsent.launch(manager.createScreenCaptureIntent())
@@ -1106,30 +1180,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             ) {
                 Text(if (isScanning) "Scanning technical evidence..." else "Scan technical evidence")
             }
-            OutlinedButton(onClick = {
-                val target = selected!!
-                assetCollecting = true
-                assetStatus = "Collecting supported visual assets locally..."
-                scope.launch(Dispatchers.IO) {
-                    try {
-                        val result = ApkVisualAssetCollector.collect(target.apkPath, target.splitApkPaths)
-                        withContext(Dispatchers.Main) {
-                            assetCollection = result
-                            assetStatus = "Collected ${result.assets.size} assets • ${result.skipped} skipped • ${result.duplicates} duplicates. Assets with unknown rights remain quarantined."
-                            if (report.isNotBlank()) report += "\n\n" + result.report
-                            assetCollecting = false
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            assetStatus = "Asset collection failed: " + e.javaClass.simpleName
-                            assetCollecting = false
-                        }
-                    }
-                }
-            }, enabled = !assetCollecting, modifier = Modifier.fillMaxWidth()) {
-                Text(if (assetCollecting) "Collecting assets..." else "Collect visual assets")
-            }
-            Text("Supported: GLB, GLTF, images, and KTX. After collection, run Scan again to refresh the evidence ledger and final report.", style = MaterialTheme.typography.bodySmall)
+            Text("Visual asset collection now runs automatically during Scan. Supported: GLB, GLTF, images, and KTX; unknown-rights files stay quarantined and are not approved for reuse.", style = MaterialTheme.typography.bodySmall)
             Text(assetStatus, style = MaterialTheme.typography.bodySmall)
             if (assetCollection != null) {
                 OutlinedButton(onClick = { onExportAssetZip(assetCollection!!.archive) }, modifier = Modifier.fillMaxWidth()) {
