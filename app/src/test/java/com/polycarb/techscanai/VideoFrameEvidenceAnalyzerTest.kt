@@ -19,6 +19,13 @@ class VideoFrameEvidenceAnalyzerTest {
         assertTrue(VideoFrameEvidenceAnalyzer.frameTimestampsMs(10_000L, 0).isEmpty())
     }
 
+    @Test fun largeDurationDoesNotOverflowTimestampMath() {
+        val times = VideoFrameEvidenceAnalyzer.frameTimestampsMs(Long.MAX_VALUE)
+        assertEquals(8, times.size)
+        assertTrue(times.all { it >= 0L && it < Long.MAX_VALUE })
+        assertTrue(times.zipWithNext().all { it.first < it.second })
+    }
+
     @Test fun callerCannotRaiseFrameLimitAboveEight() {
         assertEquals(8, VideoFrameEvidenceAnalyzer.frameTimestampsMs(60_000L, 50).size)
     }
