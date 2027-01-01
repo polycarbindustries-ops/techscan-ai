@@ -614,6 +614,10 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt, universalProfile.primaryCategory)
         val mechanicsEvidence = GameMechanicsEvidenceAnalyzer.analyze(mechanicsNotes, collectedAt)
         val progressionEvidence = GameProgressionEvidenceAnalyzer.analyze(progressionNotes, collectedAt)
+        val gameLogicFitment = GameLogicFitmentAnalyzer.analyze(
+            universalProfile.primaryCategory, observations, mechanicsNotes, progressionNotes,
+            (entries + fingerprints + architecture + codeClues.clues.map { it.value }).joinToString("\n")
+        )
         val visualWorkflowEvidence = VisualWorkflowEvidenceAnalyzer.analyze(gameplayEvidence.observations, (listOfNotNull(screenshotEvidence) + screenshotEvidenceList).distinctBy { it.sha256 }, collectedAt)
         ledgerEntries.addAll(gameplayEvidence.ledgerEntries)
         externalToolImport.records.forEachIndexed { index, item ->
@@ -830,6 +834,9 @@ ${mechanicsEvidence.report}
 [GAME PROGRESSION & RESOURCE ECONOMY EVIDENCE]
 ${progressionEvidence.report}
 
+[GAME LOGIC FITMENT MATRIX — EVIDENCE HINTS, NOT RECOVERED RULES]
+${gameLogicFitment.report}
+
 [UNIVERSAL APP & GAME INTELLIGENCE PROFILE]
 ${universalProfile.report}
 
@@ -1014,6 +1021,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("gameplay_evidence_analysis", gameplayEvidence.json)
             .put("game_mechanics_evidence", mechanicsEvidence.json)
             .put("game_progression_evidence", progressionEvidence.json)
+            .put("game_logic_fitment_analysis", gameLogicFitment.json)
             .put("visual_workflow_evidence", visualWorkflowEvidence.json)
             .put("user_notes", notes)
             .put("screenshot_evidence", screenshotEvidence?.let { shot -> JSONObject()
