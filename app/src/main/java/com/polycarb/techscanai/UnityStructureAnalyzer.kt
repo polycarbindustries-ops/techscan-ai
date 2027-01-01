@@ -14,6 +14,16 @@ data class UnityArtifactRecord(
     val hashStatus: String
 )
 
+data class UnityConfigRecord(
+    val apkRole: String,
+    val path: String,
+    val bytesRead: Int,
+    val status: String,
+    val topLevelKeys: List<String>,
+    val itemCount: Int?,
+    val truncated: Boolean
+)
+
 data class UnityStructureResult(
     val containersInspected: Int,
     val entriesInspected: Int,
@@ -32,6 +42,9 @@ object UnityStructureAnalyzer {
     const val MAX_RECORDED_PATHS = 300
     const val MAX_HASH_BYTES_PER_FILE = 16L * 1024 * 1024
     const val MAX_TOTAL_HASH_BYTES = 64L * 1024 * 1024
+    const val MAX_CONFIG_BYTES_PER_FILE = 128 * 1024
+    const val MAX_TOTAL_CONFIG_BYTES = 512 * 1024
+    const val MAX_CONFIG_RECORDS = 20
     private val unityPatterns = listOf(
         Regex("(?i)^assets/bin/data/(globalgamemanagers|resources\\.assets|sharedassets[0-9]+\\.assets|level[0-9]+|boot\\.config)$"),
         Regex("(?i)^assets/bin/data/(scriptingassemblies|runtimeinitializeonloads)\\.json$"),
@@ -131,6 +144,64 @@ object UnityStructureAnalyzer {
 
         val configPaths = indicators.filter { configPattern.matches(it.substringAfter(":")) }
         val assetBundlePaths = indicators.filter { bundlePattern.matches(it.substringAfter(":")) }
+        val configRecords = mutableListOf<UnityConfigRecord>()
+        var totalConfigBytes = 0
+        candidates.forEach { (key, metadata) ->
+            if (configRecords.size >= MAX_CONFIG_RECORDS || totalConfigBytes >= MAX_TOTAL_CONFIG_BYTES) return@forEach
+            val entryPath = key.substringAfter(":")
+            if (!configPattern.matches(entryPath)) return@forEach
+            val role = key.substringBefore(":")
+            try {
+                ZipFile(metadata.first).use { zip ->
+                    val entry = zip.getEntry(entryPath) ?: return@use
+                    val remaining = (MAX_TOTAL_CONFIG_BYTES - totalConfigBytes).coerceAtLeast(0)
+                    val cap = minOf(MAX_CONFIG_BYTES_PER_FILE, remaining)
+                    val bytes = zip.getInputStream(entry).use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(4096)
+                        var readTotal = 0
+                        while (readTotal < cap) {
+                            val read = input.read(buffer, 0, minOf(buffer.size, cap - readTotal))
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            readTotal += read
+                        }
+                        output.toByteArray()
+                    }
+                    totalConfigBytes += bytes.size
+                    val text = bytes.toString(Charsets.UTF_8)
+                    val trimmed = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t')
+                    val isTruncated = entry.size > bytes.size
+                    val keys = mutableListOf<String>()
+                    var itemCount: Int? = null
+                    val status = try {
+                        when {
+                            trimmed.startsWith("{") -> {
+                                val obj = JSONObject(trimmed)
+                                keys.addAll(obj.keys().asSequence().take(100).toList().sorted())
+                                "JSON_OBJECT_STRUCTURE_ONLY"
+                            }
+                            trimmed.startsWith("[") -> {
+                                val array = JSONArray(trimmed)
+                                itemCount = array.length()
+                                "JSON_ARRAY_STRUCTURE_ONLY"
+                            }
+                            entryPath.endsWith("boot.config", true) -> {
+                                val lines = trimmed.lineSequence().map { it.substringBefore('#').trim() }
+                                    .filter { it.isNotEmpty() && it.contains('=') }.take(100).toList()
+                                keys.addAll(lines.map { it.substringBefore('=').trim() }.filter { it.isNotBlank() }.distinct().sorted())
+                                itemCount = lines.size
+                                "KEY_NAMES_ONLY"
+                            }
+                            else -> "TEXT_CONTENT_NOT_EXPOSED"
+                        }
+                    } catch (_: Exception) { "MALFORMED_OR_UNSUPPORTED_TEXT" }
+                    configRecords.add(UnityConfigRecord(role, entryPath, bytes.size, status, keys, itemCount, isTruncated))
+                }
+            } catch (_: Exception) {
+                configRecords.add(UnityConfigRecord(role, entryPath, 0, "READ_FAILED", emptyList(), null, false))
+            }
+        }
         val engineStatus = when {
             indicators.isEmpty() -> "NO_KNOWN_UNITY_PATHS_FOUND"
             indicators.any { it.contains("globalgamemanagers", true) || it.contains("libunity.so", true) || it.contains("global-metadata.dat", true) } -> "UNITY_INDICATORS_FOUND"
@@ -152,6 +223,13 @@ object UnityStructureAnalyzer {
             .put("unity_configuration_paths", JSONArray(configPaths))
             .put("asset_bundle_paths", JSONArray(assetBundlePaths))
             .put("semantic_parsing_status", "NOT_PERFORMED_INVENTORY_ONLY")
+            .put("unity_configuration_structure", JSONArray(configRecords.map { item -> JSONObject()
+                .put("apk_role", item.apkRole).put("path", item.path).put("bytes_read", item.bytesRead)
+                .put("status", item.status).put("top_level_keys", JSONArray(item.topLevelKeys))
+                .put("item_count", item.itemCount ?: JSONObject.NULL).put("truncated", item.truncated)
+            }))
+            .put("configuration_read_budget", JSONObject().put("max_bytes_per_file", MAX_CONFIG_BYTES_PER_FILE)
+                .put("max_total_bytes", MAX_TOTAL_CONFIG_BYTES).put("bytes_read", totalConfigBytes))
             .put("artifact_byte_identity", artifactJson)
             .put("hash_budget", JSONObject()
                 .put("max_bytes_per_file", MAX_HASH_BYTES_PER_FILE)
@@ -169,6 +247,7 @@ object UnityStructureAnalyzer {
             appendLine("Managed assembly paths recorded: ${assemblies.size}")
             appendLine("Unity configuration paths recorded: ${configPaths.size} (content parsing NOT_PERFORMED)")
             appendLine("AssetBundle paths recorded: ${assetBundlePaths.size} (bundle parsing NOT_PERFORMED)")
+            appendLine("Unity config structures inspected: ${configRecords.size}; bytes read: $totalConfigBytes")
             appendLine("Artifact metadata records: ${artifacts.size}")
             appendLine("Bytes SHA-256 hashed: $totalHashedBytes (per-file cap $MAX_HASH_BYTES_PER_FILE; total cap $MAX_TOTAL_HASH_BYTES)")
             appendLine()
@@ -184,6 +263,12 @@ object UnityStructureAnalyzer {
             if (configPaths.isEmpty()) appendLine("No recognized Unity configuration paths found within inspected bounds.")
             else configPaths.forEach { appendLine("- $it") }
             appendLine()
+            appendLine("[UNITY CONFIGURATION STRUCTURE — NO CONFIG VALUES EXPOSED]")
+            configRecords.forEach { item ->
+                appendLine("- ${item.apkRole}:${item.path} | status=${item.status} | bytes=${item.bytesRead} | keys=${item.topLevelKeys.joinToString(",").ifBlank { "NONE" }} | item_count=${item.itemCount ?: "UNKNOWN"} | truncated=${item.truncated}")
+            }
+            if (configRecords.isEmpty()) appendLine("No supported Unity configuration content was inspected.")
+            appendLine()
             appendLine("[ASSETBUNDLE PATHS — INVENTORY ONLY]")
             if (assetBundlePaths.isEmpty()) appendLine("No recognized AssetBundle paths found within inspected bounds.")
             else assetBundlePaths.forEach { appendLine("- $it") }
@@ -194,7 +279,7 @@ object UnityStructureAnalyzer {
             }
             appendLine()
             appendLine("[LIMITATIONS]")
-            appendLine("This remains a bounded ZIP inventory and byte-identity pass. Unity configuration and AssetBundle files are identified by path only; their contents, serialized assets, scenes, prefabs, textures, meshes, animation controllers, scripts, IL2CPP metadata tables, game rules and runtime object graphs are not parsed.")
+            appendLine("Unity configuration files receive a bounded structure-only pass: JSON top-level keys/array counts or boot.config key names are recorded, never values. AssetBundle contents and Unity serialized assets, scenes, prefabs, textures, meshes, animation controllers, scripts, IL2CPP metadata tables, game rules and runtime object graphs are not parsed.")
             appendLine("Managed DLL path presence and hashes do not reveal source code or prove the assembly is active. No code is executed, decrypted or bypassed.")
             appendLine("Exact gameplay, UI navigation, multiplayer/server behavior and original project structure remain UNKNOWN unless supported by separate authorized evidence.")
         }
