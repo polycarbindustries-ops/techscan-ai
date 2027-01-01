@@ -53,4 +53,42 @@ class UniversalAppProfileAnalyzerTest {
         assertTrue(result.signals.size <= UniversalAppProfileAnalyzer.MAX_SIGNALS)
         assertTrue(result.expectedResearchAreas.size <= 100)
     }
+    @Test
+    fun detectsAiMlToolsAndAddsModelLifecycleResearch() {
+        val result = UniversalAppProfileAnalyzer.analyze(
+            "Model Studio", "com.example.modelstudio", emptyList(), emptyList(),
+            listOf("ONNX Runtime"), listOf("model inference embedding tensorflow"), "", "", ""
+        )
+        assertEquals("AI_ML", result.primaryCategory)
+        assertTrue(result.expectedResearchAreas.contains("Inference inputs, outputs and preprocessing"))
+        assertFalse(result.json.getBoolean("runtime_category_verified"))
+    }
+
+    @Test
+    fun detectsIotAndAddsDeviceProvisioningResearch() {
+        val result = UniversalAppProfileAnalyzer.analyze(
+            "Smart Home", "com.example.home", emptyList(), emptyList(),
+            listOf("MQTT", "Bluetooth LE"), listOf("sensor device pairing telemetry"), "", "", ""
+        )
+        assertEquals("IOT_SMART_HOME", result.primaryCategory)
+        assertTrue(result.expectedResearchAreas.contains("Device identity, pairing and provisioning"))
+    }
+
+    @Test
+    fun detectsEnterpriseAndTransportDomains() {
+        val enterprise = UniversalAppProfileAnalyzer.analyze(
+            "ERP Portal", "com.example.erp", emptyList(), emptyList(), emptyList(),
+            listOf("ERP CRM approval workflow payroll"), "", "", ""
+        )
+        assertEquals("ENTERPRISE_BUSINESS", enterprise.primaryCategory)
+        assertTrue(enterprise.expectedResearchAreas.contains("Approval chains, audit trails and delegation"))
+
+        val transport = UniversalAppProfileAnalyzer.analyze(
+            "Fleet Dispatch", "com.example.fleet", emptyList(), emptyList(), emptyList(),
+            listOf("fleet driver dispatch delivery tracking shipment"), "", "", ""
+        )
+        assertEquals("TRANSPORT_DELIVERY", transport.primaryCategory)
+        assertTrue(transport.expectedResearchAreas.contains("Order/job assignment and dispatch lifecycle"))
+    }
+
 }
