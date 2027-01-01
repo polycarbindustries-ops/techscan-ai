@@ -53,11 +53,11 @@ object VisualWorkflowEvidenceAnalyzer {
             .put("screenshot_duplicate_groups", JSONArray(duplicateGroups))
             .put("screenshot_header_analysis", "PNG/JPEG/GIF/WEBP/BMP container dimensions and signature parsed from headers")
             .put("pixel_analysis", "Bounded local luminance statistics, coarse 4x4 brightness grid and 64-bit difference hash; semantic interpretation is not performed")
-            .put("ocr_engine", "Google ML Kit bundled Latin text recognizer; on-device processing; no image upload")
+            .put("ocr_engine", "Google ML Kit bundled Latin and Devanagari text recognizers; on-device processing; no image upload")
             .put("screen_count", screens.size).put("transition_count", transitions.size)
             .put("linked_observation_count", linked).put("unlinked_observation_count", transitions.size - linked)
             .put("truncated", screenshots.size > MAX_SCREENSHOTS || observations.size > MAX_OBSERVATIONS)
-            .put("interpretation_policy", "OCR is performed locally for imported screenshots; screen names, actions and outcomes remain user-entered observations. Screenshot hashes establish byte identity only.")
+            .put("interpretation_policy", "OCR is performed locally for imported screenshots using separate Latin and Devanagari recognizers; outputs are labelled by script and may contain errors. Screen names, actions and outcomes remain user-entered observations. Screenshot hashes establish byte identity only.")
         val report = buildString {
             appendLine("SCREENSHOT & SCREEN-TO-SCREEN WORKFLOW EVIDENCE")
             appendLine("Screens named in observations: ${screens.size}")
@@ -93,7 +93,7 @@ object VisualWorkflowEvidenceAnalyzer {
             appendLine("\n[LIMITATIONS]")
             appendLine("A filename match links a user-entered reference to an imported file; it does not prove the image depicts the claimed screen or action.")
             appendLine("Destination screens are populated only from the optional sixth user-entered field; they remain user-reported, not independently verified.")
-            appendLine("PNG/JPEG/GIF/WEBP/BMP dimensions and container signatures are inspected from headers. Pixel analysis computes bounded local luminance statistics, a coarse brightness grid and a 64-bit difference hash; it does not classify screens, recognize objects or establish gameplay meaning. Similarity hashes are heuristic and must be reviewed. Pixel samples are not exported. OCR runs locally using bundled ML Kit; no image upload occurs. OCR can be inaccurate and may miss text. Extracted text is bounded and common email/phone/token patterns are redacted; review before sharing. No navigation automation, target-app interaction or private server inspection is performed.\nByte-identical hashes identify exact duplicate files only.")
+            appendLine("PNG/JPEG/GIF/WEBP/BMP dimensions and container signatures are inspected from headers. Pixel analysis computes bounded local luminance statistics, a coarse brightness grid and a 64-bit difference hash; it does not classify screens, recognize objects or establish gameplay meaning. Similarity hashes are heuristic and must be reviewed. Pixel samples are not exported. OCR runs locally using bundled ML Kit Latin and Devanagari models; no image upload occurs. The two script recognizers may produce incomplete or overlapping text, and OCR can be inaccurate or miss text. Extracted text is bounded and common email/phone/token patterns are redacted; review before sharing. No navigation automation, target-app interaction or private server inspection is performed.\nByte-identical hashes identify exact duplicate files only.")
         }
         return VisualWorkflowEvidenceResult(report, json, screens.size, linked, transitions.size - linked)
     }
