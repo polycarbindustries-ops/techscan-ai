@@ -168,65 +168,79 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
 
-    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
             scope.launch {
                 apkImportBusy = true
-                apkImportStatus = "Copying and validating selected APK locally..."
+                apkImportStatus = "Copying and validating selected APK set locally..."
                 try {
                     val imported = withContext(Dispatchers.IO) {
-                        val file = java.io.File(context.cacheDir, "techscan-import-${System.currentTimeMillis()}.apk")
+                        val copiedFiles = mutableListOf<java.io.File>()
                         try {
-                            val input = context.contentResolver.openInputStream(uri)
-                                ?: throw IllegalStateException("Unable to open selected APK.")
-                            var total = 0L
-                            input.use { source ->
-                                java.io.FileOutputStream(file).use { output ->
-                                    val buffer = ByteArray(64 * 1024)
-                                    while (true) {
-                                        val count = source.read(buffer)
-                                        if (count < 0) break
-                                        total += count
-                                        if (total > 250L * 1024L * 1024L) {
-                                            throw IllegalArgumentException("APK exceeds the 250 MB import limit.")
+                            var totalBytes = 0L
+                            val archives = uris.mapIndexed { index, uri ->
+                                val file = java.io.File(context.cacheDir, "techscan-import-${System.currentTimeMillis()}-${index}.apk")
+                                copiedFiles += file
+                                val input = context.contentResolver.openInputStream(uri)
+                                    ?: throw IllegalStateException("Unable to open one of the selected APK files.")
+                                input.use { source ->
+                                    java.io.FileOutputStream(file).use { output ->
+                                        val buffer = ByteArray(64 * 1024)
+                                        while (true) {
+                                            val count = source.read(buffer)
+                                            if (count < 0) break
+                                            totalBytes += count
+                                            if (totalBytes > 250L * 1024L * 1024L) {
+                                                throw IllegalArgumentException("Selected APK set exceeds the 250 MB total import limit.")
+                                            }
+                                            output.write(buffer, 0, count)
                                         }
-                                        output.write(buffer, 0, count)
                                     }
                                 }
+                                if (file.length() < 1L) throw IllegalArgumentException("One selected APK is empty.")
+                                @Suppress("DEPRECATION")
+                                val archive = pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_PERMISSIONS)
+                                    ?: throw IllegalArgumentException("One selected file is not a readable APK.")
+                                file to archive
                             }
-                            if (total < 1L) throw IllegalArgumentException("Selected APK is empty.")
-                            @Suppress("DEPRECATION")
-                            val archive = pm.getPackageArchiveInfo(
-                                file.absolutePath,
-                                PackageManager.GET_PERMISSIONS
-                            ) ?: throw IllegalArgumentException("Android could not read this file as an APK.")
-                            val info = archive.applicationInfo
-                                ?: throw IllegalArgumentException("APK application metadata is missing.")
-                            info.sourceDir = file.absolutePath
-                            info.publicSourceDir = file.absolutePath
-                            val packageName = archive.packageName?.takeIf { it.isNotBlank() }
+                            val first = archives.first().second
+                            val packageName = first.packageName?.takeIf { it.isNotBlank() }
                                 ?: throw IllegalArgumentException("APK package identifier is missing.")
-                            val label = try { pm.getApplicationLabel(info).toString() }
+                            val versionCode = first.versionCode
+                            val sameTarget = archives.all { (_, archive) ->
+                                archive.packageName == packageName && archive.versionCode == versionCode
+                            }
+                            if (!sameTarget) throw IllegalArgumentException("All selected APKs must belong to the same package and version.")
+                            val base = archives.firstOrNull { (_, archive) -> archive.splitNames.isNullOrEmpty() }
+                                ?: throw IllegalArgumentException("No base APK found. Select the base APK together with any split APKs.")
+                            val baseFile = base.first
+                            val baseArchive = base.second
+                            val baseInfo = baseArchive.applicationInfo
+                                ?: throw IllegalArgumentException("Base APK application metadata is missing.")
+                            baseInfo.sourceDir = baseFile.absolutePath
+                            baseInfo.publicSourceDir = baseFile.absolutePath
+                            val label = try { pm.getApplicationLabel(baseInfo).toString() }
                                 catch (_: Exception) { packageName }
+                            val splitFiles = archives.filter { it.first != baseFile }.map { it.first.absolutePath }
                             InstalledApp(
                                 label = label.ifBlank { packageName },
                                 packageName = packageName,
-                                version = archive.versionName ?: "unknown",
-                                apkPath = file.absolutePath,
-                                permissions = archive.requestedPermissions?.toList() ?: emptyList(),
-                                splitApkPaths = emptyList()
+                                version = baseArchive.versionName ?: "unknown",
+                                apkPath = baseFile.absolutePath,
+                                permissions = baseArchive.requestedPermissions?.toList() ?: emptyList(),
+                                splitApkPaths = splitFiles
                             )
                         } catch (error: Exception) {
-                            file.delete()
+                            copiedFiles.forEach { it.delete() }
                             throw error
                         }
                     }
                     apps = (listOf(imported) + apps.filterNot { it.packageName == imported.packageName && it.version == imported.version })
                     selected = imported
                     query = ""
-                    apkImportStatus = "Imported ${imported.label} v${imported.version}. APK bytes are stored locally; tap Scan to create its evidence dossier. Standalone APK only; separate split APKs are not included."
-                    appListStatus = "Imported APK selected: ${imported.packageName}."
-                    status = "Ready to scan imported APK: ${imported.label}."
+                    apkImportStatus = "Imported ${imported.label} v${imported.version} with ${imported.splitApkPaths.size} split APK(s). All files are stored locally; tap Scan to create the evidence dossier."
+                    appListStatus = "Imported APK set selected: ${imported.packageName}."
+                    status = "Ready to scan imported APK set: ${imported.label}."
                 } catch (error: Exception) {
                     apkImportStatus = "APK import failed: ${error.message ?: error.javaClass.simpleName}"
                 } finally {
@@ -1263,7 +1277,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             onClick = { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
             enabled = !apkImportBusy,
             modifier = Modifier.fillMaxWidth()
-        ) { Text(if (apkImportBusy) "Importing APK..." else "Import APK file (not installed)") }
+        ) { Text(if (apkImportBusy) "Importing APK..." else "Import APK / split APK set") }
         Text(apkImportStatus, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
         Text(appListStatus, style = MaterialTheme.typography.bodySmall)
