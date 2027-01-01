@@ -30,7 +30,7 @@ object ServerIntelligenceAnalyzer {
     const val MAX_DOMAINS = 200
     const val MAX_INPUT_CLUES = 4000
     private val urlRegex = Regex("""(?i)https?://[A-Za-z0-9.-]+(?::\d{1,5})?(?:/[A-Za-z0-9._~!$&'()*+,;=:@%/?#-]*)?""")
-    private val domainRegex = Regex("""(?i)(?<![A-Za-z0-9_-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}(?![A-Za-z0-9_-})""")
+    private val domainRegex = Regex("""(?i)(?<![A-Za-z0-9_-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}(?![A-Za-z0-9_-])""")
     private val secretQuery = Regex("""(?i)([?&](?:token|key|secret|password|auth|signature)=)[^&\s]+""")
     private val providers = linkedMapOf(
         "Firebase / Google services" to Regex("""(?i)(firebaseio\.com|firebasedatabase|firebaseapp\.com|googleapis\.com|google-analytics|firebase)"""),
