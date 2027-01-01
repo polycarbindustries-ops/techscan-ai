@@ -26,7 +26,8 @@ class UnityStructureAnalyzerTest {
             assertEquals(1, result.containersInspected)
             assertTrue(result.indicators.any { it.contains("globalgamemanagers") })
             assertTrue(result.managedAssemblies.any { it.contains("Assembly-CSharp.dll") })
-            assertTrue(result.report.contains("does not parse Unity serialized assets", ignoreCase = true))
+            assertTrue(result.report.contains("serialized assets", ignoreCase = true))
+            assertTrue(result.report.contains("not parsed", ignoreCase = true))
             assertEquals(1, org.json.JSONObject(result.json).getJSONArray("managed_assembly_paths").length())
         } finally { file.delete() }
     }
