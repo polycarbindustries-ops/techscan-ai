@@ -16,6 +16,19 @@ class ChatGptDossierBuilderTest {
         .put("gameplay_evidence_analysis", JSONObject().put("observations", org.json.JSONArray()))
         .put("universal_app_profile", JSONObject().put("primary_category", "PUZZLE_GAME").put("expected_research_areas", org.json.JSONArray()).put("matched_signals", org.json.JSONArray()))
         .put("external_tool_reports", JSONObject().put("records", org.json.JSONArray()).put("all_claims_verified", false))
+        .put("package_metadata", JSONObject())
+        .put("apk_inventory", org.json.JSONArray())
+        .put("apk_readable_asset_index", JSONObject())
+        .put("visual_asset_collection", JSONObject())
+        .put("binary_inventory", JSONObject())
+        .put("dex_disassembly", JSONObject())
+        .put("native_elf_analysis", JSONObject())
+        .put("code_string_analysis", JSONObject())
+        .put("android_binary_xml", JSONObject())
+        .put("android_resource_table", JSONObject())
+        .put("permission_risk_analysis", JSONObject())
+        .put("server_intelligence", JSONObject())
+        .put("authorized_server_evidence", JSONObject())
         .put("full_text_report", "Readable report")
         .toString(2)
 
@@ -48,6 +61,13 @@ class ChatGptDossierBuilderTest {
         val result = ChatGptDossierBuilder.build("Readable report", root.toString())
         assertFalse(result.ready)
         assertTrue(result.status.contains("unity_structure"))
+    }
+
+    @Test fun refusesMissingTechnicalIndexesInsteadOfExportingAnIncompleteHandoff() {
+        val root = JSONObject(evidence()).remove("visual_asset_collection")
+        val result = ChatGptDossierBuilder.build("Readable report", root.toString())
+        assertFalse(result.ready)
+        assertTrue(result.status.contains("visual_asset_collection"))
     }
 
     @Test fun refusesMalformedEvidenceJson() {

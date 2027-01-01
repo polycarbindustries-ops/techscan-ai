@@ -309,3 +309,35 @@ The FINAL CHATGPT REPORT and supporting JSON include a bounded, read-only decode
 - Sensitive-looking attribute values and bearer/query-string tokens are heuristically redacted.
 
 Configured bounds are explicit in the analyzer and report. This is a partial compiled-XML structural decode, not original XML source recovery. It does not decode resources.arsc, resolve all resource IDs, reconstruct style/theme inheritance, or reveal runtime/dynamic UI. Plain-text XML remains in the readable APK text appendix. Failed/unsupported entries are reported rather than silently treated as decoded. No app code is executed.
+
+## Missing-logic reconstruction and genre knowledge contract
+
+The dossier is an evidence package, not a claim that an APK contains the complete original source. ChatGPT must use its general game-development knowledge to fill engineering gaps while preserving a strict boundary between recovered facts and new design decisions.
+
+### Required evidence classes
+- `APK_OBSERVED`: directly present in inspected manifest, DEX/ELF metadata, resources, strings, assets, config structure or other APK evidence.
+- `USER_OBSERVED`: gameplay or screen behaviour supplied by the user or captured through an explicitly authorized observation workflow.
+- `PUBLIC_RULE_BASELINE`: established public rules for a genre or game family; variants must be acknowledged.
+- `INFERRED_TARGET_BEHAVIOR`: a hypothesis supported by one or more target-specific clues.
+- `RECONSTRUCTION_CHOICE`: a proposed clean-room implementation choice where target behaviour is unknown.
+- `UNAVAILABLE`: evidence could not be inspected, was absent, or was outside the scanner's safe scope. State which.
+
+### Required subsystem fitment record
+For every important missing subsystem, provide:
+1. subsystem and its purpose;
+2. evidence references and source paths;
+3. candidate behaviour or state machine;
+4. where it fits (client UI, local game engine, match coordinator, persistence, backend contract, analytics, etc.);
+5. alternative explanations and variant points;
+6. confidence (high/medium/low) with a short reason;
+7. what authorized observation or additional input would verify it;
+8. implementation proposal and deterministic test cases.
+
+### Ludo baseline checklist (only when the target is actually identified as Ludo)
+Consider board topology, player count, token homes, starting/entry conditions, dice outcomes, turn order, extra-turn rules, legal movement, safe squares, captures, home lanes, exact-finish rules, win condition, draw/timeout handling, reconnect/resume, bot policy, matchmaking, ranking, rewards and monetization. These are a checklist of possible systems, not assertions that every Ludo title implements them. Record target-specific variants separately. Never infer exact economy values, matchmaking thresholds, server authority or bot difficulty from genre knowledge alone.
+
+### Other game families
+Select a baseline only after genre evidence supports it. Depending on the target, consider platformer physics and collision, racing vehicle handling and checkpoints, shooter combat and cooldown systems, strategy resource/turn systems, puzzle validation and progression, sports rules and match flow, RPG stats/inventory/quests, or simulation economy and schedules. Do not force a genre template onto ambiguous evidence.
+
+### Completion and validation
+Produce a matrix with each subsystem marked `EXTRACTED`, `OBSERVED`, `INFERRED`, `PROPOSED`, `UNAVAILABLE` or `NOT_APPLICABLE`. A proposed implementation can be functionally complete without matching the unknown original implementation. Report test coverage separately from evidence coverage. Treat a 99% quality objective as a goal to validate through tests and gameplay acceptance—not as a percentage of original internals recovered.

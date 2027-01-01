@@ -484,6 +484,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         assetStatus = "Automatic scan collection: ${automaticAssetCollection.assets.size} assets • ${automaticAssetCollection.skipped} skipped • ${automaticAssetCollection.duplicates} duplicates. Unknown-rights files remain quarantined."
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        val elfAnalysis = ApkElfAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val serverIntelligence = ServerIntelligenceAnalyzer.analyze(codeClues.clues)
         latestServerIntelligence = serverIntelligence
@@ -722,6 +723,9 @@ ${readableAssetAnalysis.report}
 [DEX / NATIVE BINARY INVENTORY]
 ${binaryInventory.report}
 
+[NATIVE ELF STRUCTURE — READ-ONLY STATIC ANALYSIS]
+${elfAnalysis.report}
+
 [DEX / NATIVE CODE STRINGS — READ-ONLY STATIC CLUES]
 ${codeClues.report}
 
@@ -900,6 +904,30 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("signing", JSONArray(packageMetadataAnalysis.signing))
                 .put("report", packageMetadataAnalysis.report))
             .put("server_intelligence", JSONObject(serverIntelligence.json))
+            .put("apk_readable_asset_index", JSONObject()
+                .put("files_read", readableAssetAnalysis.files.size)
+                .put("skipped", readableAssetAnalysis.skipped)
+                .put("truncated", readableAssetAnalysis.truncated)
+                .put("total_bytes", readableAssetAnalysis.totalBytes)
+                .put("containers_inspected", readableAssetAnalysis.containersInspected)
+                .put("files", JSONArray(readableAssetAnalysis.files.map { file -> JSONObject()
+                    .put("apk_role", file.apkRole).put("path", file.path).put("bytes", file.bytes)
+                    .put("sha256", file.sha256).put("lines", file.lines).put("language", file.language) }))
+                .put("observations", JSONArray(readableAssetAnalysis.observations))
+                .put("report", readableAssetAnalysis.report))
+            .put("visual_asset_collection", JSONObject()
+                .put("asset_count", automaticAssetCollection.assets.size)
+                .put("skipped", automaticAssetCollection.skipped)
+                .put("duplicates", automaticAssetCollection.duplicates)
+                .put("total_bytes", automaticAssetCollection.totalBytes)
+                .put("archive_bytes", automaticAssetCollection.archive.size)
+                .put("archive_sha256", EvidenceBundleExporter.sha256(automaticAssetCollection.archive))
+                .put("assets", JSONArray(automaticAssetCollection.assets.map { asset -> JSONObject()
+                    .put("apk_role", asset.apkRole).put("original_path", asset.originalPath)
+                    .put("stored_path", asset.stockPath).put("format", asset.format)
+                    .put("bytes", asset.bytes).put("sha256", asset.sha256)
+                    .put("license_status", asset.licenseStatus) }))
+                .put("report", automaticAssetCollection.report))
             .put("authorized_server_evidence", authorizedServerEvidence.json)
             .put("code_string_analysis", JSONObject()
                 .put("dex_files_parsed", codeClues.dexFilesParsed)
@@ -909,6 +937,17 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                     .put("apk_role", clue.apkRole).put("entry_path", clue.entryPath)
                     .put("kind", clue.kind).put("value", clue.value) }))
                 .put("report", codeClues.report))
+            .put("native_elf_analysis", JSONObject()
+                .put("skipped", elfAnalysis.skipped)
+                .put("truncated", elfAnalysis.truncated)
+                .put("libraries", JSONArray(elfAnalysis.libraries.map { lib -> JSONObject()
+                    .put("apk_role", lib.apkRole).put("path", lib.path).put("bytes", lib.bytes)
+                    .put("sha256", lib.sha256).put("elf_class", lib.elfClass).put("endian", lib.endian)
+                    .put("machine", lib.machine).put("entry_point", lib.entryPoint)
+                    .put("program_headers", lib.programHeaders).put("section_headers", lib.sectionHeaders)
+                    .put("sections", JSONArray(lib.sections)).put("symbols", JSONArray(lib.symbols))
+                    .put("dynamic_dependencies", JSONArray(lib.dependencies)).put("status", lib.status) }))
+                .put("report", elfAnalysis.report))
             .put("dex_disassembly", JSONObject()
                 .put("dex_files_parsed", dexDisassembly.dexFilesParsed)
                 .put("classes_read", dexDisassembly.classesRead)
