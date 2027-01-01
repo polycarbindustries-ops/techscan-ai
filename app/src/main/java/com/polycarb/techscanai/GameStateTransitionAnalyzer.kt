@@ -14,6 +14,7 @@ object GameStateTransitionAnalyzer {
         val bounded = input.take(MAX_INPUT_CHARS)
         val transitions = mutableListOf<ExplicitGameTransition>()
         val incomplete = mutableListOf<Int>()
+        val candidateCount = bounded.lineSequence().count { it.isNotBlank() && !it.trim().startsWith("#") && !it.trim().startsWith("from state", true) }
         bounded.lineSequence().take(MAX_TRANSITIONS * 2).forEachIndexed { index, raw ->
             val line = raw.trim()
             if (line.isBlank() || line.startsWith("#") || line.startsWith("from state", true)) return@forEachIndexed
@@ -32,6 +33,7 @@ object GameStateTransitionAnalyzer {
             .put("transition_count", transitions.size)
             .put("incomplete_line_numbers", JSONArray(incomplete))
             .put("input_truncated", input.length > bounded.length)
+            .put("records_truncated", candidateCount > MAX_TRANSITIONS)
             .put("transitions", JSONArray(transitions.map { t -> JSONObject().put("line_number", t.lineNumber).put("from_state", t.fromState).put("action", t.action).put("to_state", t.toState).put("evidence_reference", t.reference).put("status", "USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED") }))
         val report = buildString {
             appendLine("TECHSCAN AI — EXPLICIT GAME STATE TRANSITIONS")
