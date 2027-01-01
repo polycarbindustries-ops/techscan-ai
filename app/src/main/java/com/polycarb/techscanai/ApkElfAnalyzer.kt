@@ -149,7 +149,7 @@ object ApkElfAnalyzer {
         val symbolLines = mutableListOf<String>()
         sections.forEachIndexed { index, sec ->
             if (sec.type != 2L && sec.type != 11L) return@forEachIndexed // SYMTAB / DYNSYM
-            if (sec.link !in sections.indices || sec.entrySize <= 0) return@forEachIndexed
+            if (sec.link < 0 || sec.link >= sections.size.toLong() || sec.entrySize <= 0) return@forEachIndexed
             val str = sections[sec.link.toInt()]
             if (!range(sec.offset, sec.size, bytes.size) || !range(str.offset, str.size, bytes.size)) return@forEachIndexed
             val count = minOf(MAX_SYMBOLS - symbolLines.size, (sec.size / sec.entrySize).toInt().coerceAtLeast(0))
