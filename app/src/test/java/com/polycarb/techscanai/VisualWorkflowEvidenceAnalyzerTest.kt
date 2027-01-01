@@ -76,6 +76,17 @@ class VisualWorkflowEvidenceAnalyzerTest {
         assertTrue(result.report.contains("Play | Settings"))
     }
 
+    @Test fun includesBoundedPixelFingerprintAndDoesNotClaimSemanticInterpretation() {
+        val bytes = byteArrayOf(1, 2, 3)
+        val shot = ScreenshotEvidence("screen.png", "image/png", bytes, EvidenceBundleExporter.sha256(bytes), "now")
+        val result = VisualWorkflowEvidenceAnalyzer.analyze(emptyList(), listOf(shot))
+        val item = result.json.getJSONArray("screenshots").getJSONObject(0)
+        assertTrue(item.has("pixel_fingerprint"))
+        assertTrue(item.getJSONObject("pixel_fingerprint").has("status"))
+        assertEquals("SEMANTIC_INTERPRETATION_NOT_PERFORMED", item.getString("visual_interpretation"))
+        assertTrue(result.json.getString("pixel_analysis").contains("difference hash"))
+    }
+
     @Test fun boundsScreenshotsAndObservations() {
         val shots = (1..55).map { n -> val bytes = byteArrayOf(n.toByte()); ScreenshotEvidence("screen-$n.png", "image/png", bytes, EvidenceBundleExporter.sha256(bytes), "now") }
         val observations = (1..510).map { n -> observation("Screen $n", "Action", "") }
