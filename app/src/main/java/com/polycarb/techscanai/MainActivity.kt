@@ -594,6 +594,13 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             fingerprints + architecture, codeClues.clues.map { it.value },
             observations, notes, sourceReport
         )
+        val gameResearchPlan = UniversalGameResearchPromptEngine.build(
+            universalProfile.primaryCategory, universalProfile.secondaryCategories
+        )
+        val publicGameResearchPack = PublicGameResearchPackBuilder.build(
+            app.label, app.packageName, universalProfile.primaryCategory,
+            universalProfile.secondaryCategories, gameResearchPlan
+        )
         val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt, universalProfile.primaryCategory)
         val mechanicsEvidence = GameMechanicsEvidenceAnalyzer.analyze(mechanicsNotes, collectedAt)
         val progressionEvidence = GameProgressionEvidenceAnalyzer.analyze(progressionNotes, collectedAt)
@@ -813,6 +820,9 @@ ${progressionEvidence.report}
 [UNIVERSAL APP & GAME INTELLIGENCE PROFILE]
 ${universalProfile.report}
 
+[PUBLIC WEB RESEARCH HANDOFF — QUERIES GENERATED, NOT FETCHED BY APP]
+${publicGameResearchPack.report}
+
 [USER NOTES]
 $notes
 
@@ -863,6 +873,16 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("il2cpp_metadata_analysis", JSONObject(il2cppMetadata.json))
             .put("research_completeness", JSONObject(completeness.json))
             .put("universal_app_profile", universalProfile.json)
+            .put("game_research_plan", JSONObject()
+                .put("detected_genre", gameResearchPlan.detectedGenre)
+                .put("prompt_count", gameResearchPlan.prompts.size)
+                .put("prompts", JSONArray(gameResearchPlan.prompts.map { item -> JSONObject()
+                    .put("id", item.id).put("domain", item.domain)
+                    .put("instruction", item.instruction).put("evidence_needed", item.evidenceNeeded)
+                    .put("methods", JSONArray(item.methods)).put("priority", item.priority)
+                    .put("status", "UNKNOWN") }))
+                .put("execution_policy", gameResearchPlan.executionPolicy))
+            .put("public_game_research", publicGameResearchPack.json)
             .put("external_tool_reports", externalToolImport.json)
             .put("apk_inventory", JSONArray(entries.distinct()))
             .put("package_metadata", JSONObject()
@@ -970,7 +990,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             !reportValidation.ready -> "FINAL CHECK INCOMPLETE — ${reportValidation.checks.count { it.passed }}/${reportValidation.checks.size} checks passed. Fix warnings before export."
             else -> dossierResult.status + " | Final checks: ${reportValidation.checks.count { it.passed }}/${reportValidation.checks.size} passed."
         }
-        deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes)
+        deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes) +
+            "\\n\\n[ADDITIONAL GAME-SPECIFIC PUBLIC WEB RESEARCH PROMPT]\\n" + publicGameResearchPack.chatGptPrompt
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached"), "evidence_total" to ledger.entries.size.toString(), "evidence_verified" to verifiedEvidenceCount.toString(), "evidence_probable" to probableEvidenceCount.toString(), "evidence_unknown" to unknownEvidenceCount.toString(), "evidence_assumed" to completeness.assumed.toString(), "duplicate_record_candidates" to completeness.duplicateRecords.toString(), "missing_provenance_records" to completeness.missingProvenanceRecords.toString(), "analyzer_stage_score_percent" to completeness.stageScore.toString(), "research_pack_integrity_at_scan" to "NOT_CHECKED").joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Review the Unity package path fingerprint and its limits, research-completeness report, evidence-quality metrics, analyzer execution states and research gaps. Never treat the analyzer-stage execution score as a percentage of the app understood. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Use the UNIVERSAL APP & GAME INTELLIGENCE PROFILE to choose the correct domain-specific research matrix. For games, inspect genre-specific mechanics, camera/world, entities, player roles, controls, rules/state transitions, AI, scoring/progression, win/loss/restart, audio/visuals and multiplayer. For puzzle games, separately inspect board topology, pieces, legal moves, objectives, hints, difficulty, generation and solvability. For non-game apps, map roles, screens, forms, workflows, data models, integrations, notifications, permissions, error recovery, offline behavior and business rules. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
