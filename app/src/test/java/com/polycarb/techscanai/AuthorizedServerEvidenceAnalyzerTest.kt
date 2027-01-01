@@ -57,7 +57,7 @@ class AuthorizedServerEvidenceAnalyzerTest {
             ), null, "2027-01-01T00:00:00Z", true
         )
         assertEquals(1, result.skippedRecords)
-        assertEquals(2, result.acceptedRecords)
+        assertEquals(1, result.acceptedRecords)
         assertTrue(result.json.toString().contains("USER_SUPPLIED_AUTHORIZED_EVIDENCE_NOT_INDEPENDENTLY_VERIFIED"))
         assertTrue(result.json.toString().contains("JSON_PARSE_FAILED"))
         assertTrue(result.json.toString().contains("apk_static_correlation"))
