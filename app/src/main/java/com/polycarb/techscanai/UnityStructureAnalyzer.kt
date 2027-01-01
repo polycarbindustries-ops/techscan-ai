@@ -38,14 +38,14 @@ object UnityStructureAnalyzer {
         Regex("(?i)^assets/config/(localadconfig|test)\\.json$"),
         Regex("(?i)^assets/bin/data/managed/.*\\.dll$"),
         Regex("(?i)^assets/bin/data/(il2cpp_data/metadata|managed/metadata)/global-metadata\\.dat$"),
-        Regex("(?i)^assets/bin/data/.*\\.(ab|assetbundle|bundle|unity3d)$"),
+        Regex("(?i)^assets/.*\\.(ab|assetbundle|bundle|unity3d)$"),
         Regex("(?i)^lib/[^/]+/libunity\\.so$"),
         Regex("(?i)^lib/[^/]+/libil2cpp\\.so$"),
         Regex("(?i)unityplayeractivity")
     )
     private val managedPattern = Regex("(?i)^assets/bin/data/managed/.*\\.dll$")
     private val configPattern = Regex("(?i)^(assets/bin/data/(scriptingassemblies|runtimeinitializeonloads)\\.json|assets/bin/data/boot\\.config|assets/config/(localadconfig|test)\\.json)$")
-    private val bundlePattern = Regex("(?i)^assets/bin/data/.*\\.(ab|assetbundle|bundle|unity3d)$")
+    private val bundlePattern = Regex("(?i)^assets/.*\\.(ab|assetbundle|bundle|unity3d)$")
 
     fun analyze(baseApkPath: String, splitApkPaths: List<String> = emptyList()): UnityStructureResult {
         val containers = listOf("base" to baseApkPath) + splitApkPaths.mapIndexed { i, path -> "split-${i + 1}" to path }
