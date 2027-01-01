@@ -9,9 +9,10 @@ class ScreenshotEvidenceLedgerMapperTest {
         text: String = "",
         sourceType: String = "USER_SELECTED_SCREENSHOT",
         videoName: String = "",
-        timestamp: Long? = null
+        timestamp: Long? = null,
+        bytesOverride: ByteArray? = null
     ): ScreenshotEvidence {
-        val bytes = name.toByteArray()
+        val bytes = bytesOverride ?: name.toByteArray()
         return ScreenshotEvidence(
             name, "image/png", bytes, EvidenceBundleExporter.sha256(bytes), "2027-01-01T00:00:00Z",
             ocrText = text, ocrStatus = if (text.isBlank()) "COMPLETED_NO_TEXT_DETECTED" else "COMPLETED_LATIN_TEXT_DETECTED",
@@ -46,7 +47,7 @@ class ScreenshotEvidenceLedgerMapperTest {
     }
 
     @Test fun deduplicatesByHashAndBoundsRecords() {
-        val duplicate = shot(name = "renamed.png")
+        val duplicate = shot(name = "renamed.png", bytesOverride = "screen.png".toByteArray())
         assertEquals(1, ScreenshotEvidenceLedgerMapper.toEntries(listOf(shot(), duplicate)).size)
         assertTrue(ScreenshotEvidenceLedgerMapper.toEntries((1..110).map { shot(name = "s$it.png") }).size <= 100)
     }
