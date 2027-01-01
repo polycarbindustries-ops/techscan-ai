@@ -7,7 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
-data class ExternalToolInput(val name: String, val mimeType: String, val bytes: ByteArray)
+data class ExternalToolInput(val name: String, val mimeType: String, val bytes: ByteArray, val truncated: Boolean = false)
 
 data class ExternalToolReportRecord(
     val fileName: String,
@@ -56,10 +56,10 @@ object ExternalToolReportAnalyzer {
         var skipped = 0
         var acceptedBytes = 0
         inputs.take(MAX_FILES).forEach { input ->
-            if (input.bytes.isEmpty() || input.bytes.size > MAX_FILE_BYTES ||
+            if (input.bytes.isEmpty() || input.truncated || input.bytes.size > MAX_FILE_BYTES ||
                 acceptedBytes + input.bytes.size > MAX_TOTAL_BYTES) {
                 records += record(input.name, "UNKNOWN", "UNKNOWN", if (input.bytes.isEmpty()) "EMPTY_FILE" else "INCOMPLETE",
-                    input.bytes, importedAtUtc, 0, "File empty or import size budget exceeded.", "")
+                    input.bytes, importedAtUtc, 0, if (input.truncated || input.bytes.size > MAX_FILE_BYTES || acceptedBytes + input.bytes.size > MAX_TOTAL_BYTES) "File truncated or import size budget exceeded." else "File is empty.", "")
                 skipped++
             } else {
                 acceptedBytes += input.bytes.size
