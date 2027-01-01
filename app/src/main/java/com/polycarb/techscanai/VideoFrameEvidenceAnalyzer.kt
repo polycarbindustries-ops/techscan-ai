@@ -26,9 +26,9 @@ object VideoFrameEvidenceAnalyzer {
 
     fun frameTimestampsMs(durationMs: Long, maxFrames: Int = MAX_FRAMES): List<Long> {
         if (durationMs <= 0L || maxFrames <= 0) return emptyList()
-        val count = minOf(maxFrames, MAX_FRAMES, durationMs.toInt().coerceAtLeast(1))
+        val count = minOf(maxFrames, MAX_FRAMES, durationMs.coerceAtMost(MAX_FRAMES.toLong()).toInt())
         return (1..count).map { index ->
-            (durationMs * index / (count + 1)).coerceIn(0L, durationMs - 1L)
+            (durationMs / (count + 1) * index + (durationMs % (count + 1) * index) / (count + 1)).coerceIn(0L, durationMs - 1L)
         }.distinct()
     }
 
