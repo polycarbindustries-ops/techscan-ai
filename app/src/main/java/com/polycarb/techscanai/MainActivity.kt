@@ -140,6 +140,9 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var cleanRoomBrief by remember { mutableStateOf("") }
     var researchAnalysisReport by remember { mutableStateOf("") }
     var sourceStatus by remember { mutableStateOf("Only import code you own or have permission to inspect.") }
+    var externalToolImport by remember { mutableStateOf(ExternalToolReportAnalyzer.importFiles(emptyList(), java.time.Instant.now().toString())) }
+    var externalImportBusy by remember { mutableStateOf(false) }
+    var externalImportStatus by remember { mutableStateOf("Optional: import reports from JADX, Apktool, MobSF, Ghidra, IDA, Frida or Objection.") }
     var inspectionStatus by remember { mutableStateOf("Launch the app to inspect visible screens, then return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
@@ -232,6 +235,48 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                 sourceArchitectureReport = ""
                 cleanRoomBrief = ""
                 sourceStatus = "Source analysis failed: ${e.message ?: "unknown error"}"
+            }
+        }
+    }
+
+    val externalReportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) {
+            externalImportStatus = "External report import cancelled."
+        } else {
+            externalImportBusy = true
+            externalImportStatus = "Reading selected external reports safely..."
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        val inputs = mutableListOf<ExternalToolInput>()
+                        var total = 0
+                        uris.take(ExternalToolReportAnalyzer.MAX_FILES).forEach { uri ->
+                            val stream = context.contentResolver.openInputStream(uri)
+                                ?: throw IllegalStateException("A selected report could not be opened.")
+                            val (bytes, truncated) = stream.use {
+                                readSourceBounded(it, ExternalToolReportAnalyzer.MAX_FILE_BYTES)
+                            }
+                            if (truncated) {
+                                inputs += ExternalToolInput(uri.lastPathSegment ?: "oversized-report", "application/octet-stream",
+                                    ByteArray(ExternalToolReportAnalyzer.MAX_FILE_BYTES + 1))
+                            } else if (total + bytes.size <= ExternalToolReportAnalyzer.MAX_TOTAL_BYTES) {
+                                total += bytes.size
+                                inputs += ExternalToolInput(uri.lastPathSegment?.substringAfterLast('/') ?: "external-report",
+                                    context.contentResolver.getType(uri) ?: "application/octet-stream", bytes)
+                            } else {
+                                inputs += ExternalToolInput(uri.lastPathSegment ?: "over-budget-report", "application/octet-stream",
+                                    ByteArray(ExternalToolReportAnalyzer.MAX_FILE_BYTES + 1))
+                            }
+                        }
+                        ExternalToolReportAnalyzer.importFiles(inputs, java.time.Instant.now().toString())
+                    }
+                    externalToolImport = result
+                    externalImportStatus = "Imported ${result.records.size} report record(s); ${result.skipped} skipped or limited. External claims remain UNVERIFIED."
+                } catch (e: Exception) {
+                    externalImportStatus = "External report import failed: ${e.javaClass.simpleName}"
+                } finally {
+                    externalImportBusy = false
+                }
             }
         }
     }
@@ -669,9 +714,10 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         report += "\n\n" + researchGapReport
         if (cleanRoomBrief.isNotBlank()) report += "\n\n" + cleanRoomBrief
         if (assetCollection != null) report += "\n\n" + assetCollection!!.report
-        val evidence = JSONObject().put("schema_version", "1.7")
+        report += "\n\n" + externalToolImport.report
+        val evidence = JSONObject().put("schema_version", "1.8")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "research completeness and evidence quality audit")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "research completeness and evidence quality audit")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -701,6 +747,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("il2cpp_metadata_analysis", JSONObject(il2cppMetadata.json))
             .put("research_completeness", JSONObject(completeness.json))
             .put("universal_app_profile", universalProfile.json)
+            .put("external_tool_reports", externalToolImport.json)
             .put("apk_inventory", JSONArray(entries.distinct()))
             .put("package_metadata", JSONObject()
                 .put("components", JSONArray(packageMetadataAnalysis.components))
@@ -823,6 +870,12 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text("Import source ZIP / code file")
         }
         Text(sourceStatus, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(
+            onClick = { externalReportPicker.launch(arrayOf("text/plain", "text/csv", "application/json", "application/zip", "application/octet-stream")) },
+            enabled = !externalImportBusy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (externalImportBusy) "Importing external reports..." else "Import external analysis reports (TXT / CSV / JSON / ZIP)") }
+        Text(externalImportStatus, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { screenshotPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) {
             Text("Import reviewed screenshot")
         }
