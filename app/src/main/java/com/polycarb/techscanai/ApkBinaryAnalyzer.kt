@@ -1,7 +1,6 @@
 package com.polycarb.techscanai
 
 import java.io.File
-import java.security.MessageDigest
 import java.util.zip.ZipFile
 
 data class BinaryArtifact(
