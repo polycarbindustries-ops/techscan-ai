@@ -43,6 +43,7 @@ object ChatGptDossierBuilder {
         if (root.optJSONObject("research_completeness") == null) missing += "research_completeness"
         if (root.optJSONObject("gameplay_evidence_analysis") == null) missing += "gameplay_evidence_analysis"
         if (root.optJSONObject("universal_app_profile") == null) missing += "universal_app_profile"
+        if (root.optJSONObject("external_tool_reports") == null) missing += "external_tool_reports"
         if (root.optString("full_text_report").isBlank()) missing += "full_text_report"
         if (missing.isNotEmpty()) return failure("Missing required dossier content: " + missing.joinToString())
 
@@ -67,6 +68,7 @@ object ChatGptDossierBuilder {
             appendLine("First confirm that this file is fully accessible and that the JSON appendix parses. If truncated, identify the exact missing section and do not claim complete review.")
             appendLine("Separate VERIFIED, PROBABLE, UNKNOWN, ASSUMED and NOT_APPLICABLE. VERIFIED applies only to the narrow directly observed fact. Filename matches, fingerprints and heuristics are not proof of active runtime behavior.")
             appendLine("Use the UNIVERSAL APP & GAME INTELLIGENCE PROFILE to select a suitable app-specific research plan. Do not force a game model onto non-game software or force Ludo rules onto another game. For puzzle apps, inspect board topology, pieces, legal moves, objectives, hints, difficulty and solvability. For non-games, map user roles, screens, workflows, data, integrations and failure recovery.")
+            appendLine("Treat every imported JADX, Apktool, MobSF, Ghidra, IDA, Frida or Objection report as EXTERNAL_UNVERIFIED unless independently corroborated. File hashes prove byte identity only, not report authenticity or claim accuracy. Preserve tool name, file name, SHA-256, parse status and warnings.")
             appendLine("Use evidence paths and ledger IDs when explaining architecture or behavior. Preserve contradictions and alternative explanations. Never invent unseen source, private server behavior, APIs, credentials, exact game rules or test results.")
             appendLine("The goal is maximum evidence-backed understanding and an original implementation specification—not recovery of proprietary source code, bypassing protections, or copying protected assets/branding. Where behavior is unknown, request authorized observations or choose a clearly labeled original design assumption.")
             appendLine("A valid dossier or hash proves file integrity only; it does not prove factual accuracy, source authenticity, completeness, or that the target app is fully understood.")
