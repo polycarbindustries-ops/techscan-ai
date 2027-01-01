@@ -63,6 +63,22 @@ object FinalReportValidator {
             else -> "Required evidence envelope and app identity are present"
         }
         checks.add(ReportCheck("Supporting JSON evidence schema", schemaValid, schemaDetail))
+        val schemaVersionValid = evidenceObject?.optString("schema_version")?.isNotBlank() == true
+        checks.add(ReportCheck("Evidence schema version", schemaVersionValid,
+            if (schemaVersionValid) "Schema version is declared" else "schema_version is missing or blank"))
+        val reportMatchesJson = evidenceObject?.optString("full_text_report") == report
+        checks.add(ReportCheck("Report and JSON text consistency", reportMatchesJson,
+            if (reportMatchesJson) "Human-readable report matches full_text_report in JSON"
+            else "Report text differs from JSON full_text_report; regenerate both from the same scan result"))
+        val ledger = evidenceObject?.optJSONObject("evidence_ledger")
+        val ledgerEntries = ledger?.optJSONArray("entries")
+        val ledgerCount = ledger?.optInt("entry_count", -1) ?: -1
+        val ledgerValid = ledger != null && ledgerEntries != null && ledgerCount == ledgerEntries.length() &&
+            ledgerCount >= 0 && ledger.optInt("omitted_count", -1) >= 0
+        checks.add(ReportCheck("Evidence ledger count consistency", ledgerValid,
+            if (ledgerValid) "Ledger entry_count matches the entries array"
+            else "Evidence ledger is missing or entry_count does not match entries array"))
+
         val unityObject = evidenceObject?.optJSONObject("unity_structure")
         val unityValid = unityObject != null && unityObject.has("engine_fingerprint_status") &&
             unityObject.has("indicator_paths") && unityObject.has("managed_assembly_paths")
