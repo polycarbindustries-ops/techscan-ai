@@ -9,7 +9,7 @@ class ChatGptDossierBuilderTest {
         .put("schema_version", "1.6")
         .put("collected_at_utc", "2026-12-31T00:00:00Z")
         .put("app", JSONObject().put("name", "Sample Game").put("package", "example.game").put("version", "1"))
-        .put("evidence_ledger", org.json.JSONArray())
+        .put("evidence_ledger", JSONObject().put("records", org.json.JSONArray()))
         .put("evidence_coverage", JSONObject().put("score", 0))
         .put("unity_structure", JSONObject().put("indicator_paths", org.json.JSONArray()))
         .put("research_completeness", JSONObject().put("evidence_records", JSONObject()))
