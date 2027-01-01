@@ -8,6 +8,12 @@ on:
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - ".github/workflows/android-emulator-smoke.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/android-emulator-smoke.yml"
   workflow_dispatch:
 
 permissions:
