@@ -78,6 +78,8 @@ class UnityStructureAnalyzerTest {
             assertEquals("NOT_PERFORMED_INVENTORY_ONLY", root.getString("semantic_parsing_status"))
             assertTrue(result.report.contains("content parsing NOT_PERFORMED"))
             assertTrue(result.report.contains("bundle parsing NOT_PERFORMED"))
+            assertEquals(1, root.getJSONArray("asset_bundle_header_analysis").length())
+            assertTrue(root.getJSONArray("asset_bundle_header_analysis").getJSONObject(0).getString("status").contains("PAYLOAD_NOT_DECODED"))
         } finally { file.delete() }
     }
 
