@@ -29,14 +29,27 @@ object VisualWorkflowEvidenceAnalyzer {
                 .put("matched_screenshot", match?.fileName ?: JSONObject.NULL)
                 .put("status", "USER_REPORTED_NOT_INDEPENDENTLY_VERIFIED")
         }
-        val shotJson = shots.map { shot -> JSONObject().put("file_name", shot.fileName)
-            .put("mime_type", shot.mimeType).put("bytes", shot.bytes.size).put("sha256", shot.sha256)
-            .put("added_at_utc", shot.addedAtUtc).put("visual_interpretation", "NOT_PERFORMED")
-            .put("ocr_status", "NOT_AVAILABLE").put("status", "USER_SELECTED_IMAGE_BYTES_ONLY") }
+        val shotJson = shots.map { shot ->
+            val metadata = ScreenshotMetadataAnalyzer.analyze(shot.bytes, shot.mimeType)
+            JSONObject().put("file_name", shot.fileName)
+                .put("mime_type", shot.mimeType).put("bytes", shot.bytes.size).put("sha256", shot.sha256)
+                .put("added_at_utc", shot.addedAtUtc).put("image_header_analysis", metadata.toJson())
+                .put("visual_interpretation", "NOT_PERFORMED")
+                .put("ocr_status", "NOT_AVAILABLE").put("status", "USER_SELECTED_IMAGE_BYTES_ONLY")
+        }
+        val duplicateGroups = shots.groupBy { it.sha256.lowercase() }.values
+            .filter { it.size > 1 }.map { group -> JSONObject()
+                .put("sha256", group.first().sha256)
+                .put("file_names", JSONArray(group.map { it.fileName }))
+                .put("count", group.size)
+                .put("meaning", "BYTE_IDENTICAL_FILES_NOT_INDEPENDENT_VISUAL_EVIDENCE")
+            }
         val json = JSONObject().put("schema_version", "1.0").put("collected_at_utc", collectedAtUtc)
             .put("screens", JSONArray(screens.map { name -> JSONObject().put("screen_name", name)
                 .put("status", "USER_REPORTED_SCREEN_NAME").put("visual_confirmation", false) }))
             .put("transitions", JSONArray(transitions)).put("screenshots", JSONArray(shotJson))
+            .put("screenshot_duplicate_groups", JSONArray(duplicateGroups))
+            .put("screenshot_header_analysis", "PNG/JPEG/GIF/WEBP/BMP container dimensions and signature only; no pixel decoding or OCR")
             .put("screen_count", screens.size).put("transition_count", transitions.size)
             .put("linked_observation_count", linked).put("unlinked_observation_count", transitions.size - linked)
             .put("truncated", screenshots.size > MAX_SCREENSHOTS || observations.size > MAX_OBSERVATIONS)
@@ -60,13 +73,20 @@ object VisualWorkflowEvidenceAnalyzer {
                 appendLine("  Destination screen: ${if (item.isNull("destination_screen")) "UNKNOWN — not explicitly recorded" else item.getString("destination_screen")}")
                 appendLine("  Screenshot match: ${if (item.isNull("matched_screenshot")) "NONE" else item.getString("matched_screenshot")}")
             }
-            appendLine("\n[SCREENSHOT BYTE INVENTORY]")
+            appendLine("\n[SCREENSHOT HEADER INVENTORY]")
             if (shots.isEmpty()) appendLine("No screenshots imported.")
-            shots.forEach { shot -> appendLine("- ${shot.fileName} | ${shot.mimeType} | ${shot.bytes.size} bytes | SHA-256 ${shot.sha256}\n  OCR / visual interpretation: NOT PERFORMED") }
+            shotJson.forEach { item ->
+                val meta = item.getJSONObject("image_header_analysis")
+                val dimensions = if (meta.isNull("width") || meta.isNull("height")) "UNKNOWN" else "${meta.getInt("width")}x${meta.getInt("height")}"
+                appendLine("- ${item.getString("file_name")} | ${item.getString("mime_type")} | ${item.getInt("bytes")} bytes | SHA-256 ${item.getString("sha256")}")
+                appendLine("  Header: ${meta.getString("format")} | $dimensions | ${meta.getString("status")}")
+                appendLine("  OCR / pixel interpretation: NOT PERFORMED")
+            }
+            appendLine("Byte-identical duplicate groups: ${duplicateGroups.size} (reported, not removed)")
             appendLine("\n[LIMITATIONS]")
             appendLine("A filename match links a user-entered reference to an imported file; it does not prove the image depicts the claimed screen or action.")
             appendLine("Destination screens are populated only from the optional sixth user-entered field; they remain user-reported, not independently verified.")
-            appendLine("Review and redact screenshots before sharing. No OCR, navigation automation, target-app interaction or private server inspection is performed.")
+            appendLine("PNG/JPEG/GIF/WEBP/BMP dimensions and container signatures are inspected from headers only. No pixel decoding, OCR, navigation automation, target-app interaction or private server inspection is performed.\nByte-identical hashes identify exact duplicate files only; they do not identify visually similar images.")
         }
         return VisualWorkflowEvidenceResult(report, json, screens.size, linked, transitions.size - linked)
     }
