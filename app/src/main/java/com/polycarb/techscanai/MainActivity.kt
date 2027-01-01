@@ -671,6 +671,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val engineLines = fingerprints.distinct().joinToString("\n").ifBlank { "No known engine/SDK filename indicators found. This does not prove absence." }
         val collectedAt = java.time.Instant.now().toString()
         val ledgerEntries = mutableListOf<EvidenceLedgerEntry>()
+        ledgerEntries.addAll(ApkAssetEvidenceLedgerMapper.toEntries(readableAssetAnalysis.files, collectedAt))
         fun addLedger(id: String, category: String, claim: String, label: String, source: String, locator: String, method: String, confidence: String, limitations: String = "") {
             ledgerEntries.add(EvidenceLedgerEntry(id, category, claim, label, source, locator, method, collectedAt, confidence, limitations))
         }
