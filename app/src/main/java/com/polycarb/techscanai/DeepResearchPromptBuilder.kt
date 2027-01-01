@@ -17,6 +17,7 @@ object DeepResearchPromptBuilder {
             "Readable APK assets and text resources",
             "DEX/native inventories and bounded code-string clues",
             "DEX class/method and Smali-like structural listings",
+            "Static DEX invoke-reference index linking encoded caller/callee method references (not runtime call proof)",
             "Decoded Android binary XML and resources.arsc samples",
             "Evidence coverage, collection methods and limitations",
             "Authorized source-project analysis, dependency manifests and cross-references (if supplied)",
