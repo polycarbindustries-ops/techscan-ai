@@ -14,7 +14,7 @@ class UniversalAppProfileAnalyzerTest {
         )
         assertEquals("PUZZLE_GAME", result.primaryCategory)
         assertTrue(result.expectedResearchAreas.contains("Puzzle type, board/grid topology and cell model"))
-        assertTrue(result.expectedResearchAreas.contains("Legal moves, turn limits and action economy").not())
+        assertTrue(result.expectedResearchAreas.contains("Move legality, turn limits and action economy"))
         assertTrue(result.report.contains("UNKNOWN_UNTIL_EVIDENCED"))
         assertFalse(result.json.getBoolean("runtime_category_verified"))
     }
