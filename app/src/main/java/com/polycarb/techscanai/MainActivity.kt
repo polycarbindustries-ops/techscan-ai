@@ -500,7 +500,12 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         } else {
             addLedger("UNITY-UNKNOWN", "Engine and framework indicators", "No recognized Unity package paths were found within the bounded inspection.", "UNKNOWN", "Installed APK ZIP containers", "Unity package structure fingerprint", "Bounded ZIP path fingerprint", "NOT_RATED", "This does not prove Unity is absent.")
         }
-        val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt)
+        val universalProfile = UniversalAppProfileAnalyzer.analyze(
+            app.label, app.packageName, app.permissions, entries.distinct(),
+            fingerprints + architecture, codeClues.clues.map { it.value },
+            observations, notes, sourceReport
+        )
+        val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt, universalProfile.primaryCategory)
         ledgerEntries.addAll(gameplayEvidence.ledgerEntries)
         externalToolImport.records.forEachIndexed { index, item ->
             addLedger(
@@ -515,11 +520,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                 "External claims are not independently verified. Hash proves byte identity only, not report authenticity or factual accuracy."
             )
         }
-        val universalProfile = UniversalAppProfileAnalyzer.analyze(
-            app.label, app.packageName, app.permissions, entries.distinct(),
-            fingerprints + architecture, codeClues.clues.map { it.value },
-            observations, notes, sourceReport
-        )
+
         val ledger = EvidenceLedgerBuilder.build(ledgerEntries)
         val verifiedEvidenceCount = ledger.entries.count { it.label == "VERIFIED" }
         val probableEvidenceCount = ledger.entries.count { it.label == "PROBABLE" }
