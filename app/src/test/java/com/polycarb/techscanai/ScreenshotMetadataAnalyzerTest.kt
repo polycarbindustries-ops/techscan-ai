@@ -8,7 +8,7 @@ class ScreenshotMetadataAnalyzerTest {
         val b = ByteArray(24)
         byteArrayOf(0x89.toByte(),0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a).copyInto(b)
         "IHDR".toByteArray().copyInto(b, 12)
-        b[19] = 0x02
+        b[18] = 0x02
         b[23] = 0x03
         val result = ScreenshotMetadataAnalyzer.analyze(b, "image/png")
         assertEquals("HEADER_PARSED", result.status)
