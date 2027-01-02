@@ -18,6 +18,7 @@ class ChatGptDossierBuilderTest {
         .put("external_tool_reports", JSONObject().put("records", org.json.JSONArray()).put("all_claims_verified", false))
         .put("package_metadata", JSONObject())
         .put("apk_inventory", org.json.JSONArray())
+        .put("asset_category_analysis", JSONObject())
         .put("apk_readable_asset_index", JSONObject())
         .put("visual_asset_collection", JSONObject())
         .put("binary_inventory", JSONObject())
