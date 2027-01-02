@@ -13,7 +13,13 @@ data class ScreenshotEvidence(
     val mimeType: String,
     val bytes: ByteArray,
     val sha256: String,
-    val addedAtUtc: String
+    val addedAtUtc: String,
+    val ocrText: String = "",
+    val ocrStatus: String = "NOT_RUN",
+    val ocrLineCount: Int = 0,
+    val sourceType: String = "USER_SELECTED_SCREENSHOT",
+    val sourceVideoName: String = "",
+    val frameTimestampMs: Long? = null
 )
 
 object EvidenceBundleExporter {
@@ -61,7 +67,7 @@ object EvidenceBundleExporter {
                 else -> "png"
             }
             val raw = shot.fileName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").take(70)
-            val safe = raw.substringBeforeLast('.', raw).replace(Regex("\\\\.{2,}"), "_").trim('.').ifBlank { "screen" }
+            val safe = raw.substringBeforeLast('.', raw).replace(Regex("\\.{2,}"), "_").trim('.').ifBlank { "screen" }
             files["screenshots/batch-${index + 1}-${safe}.${ext}"] = shot.bytes
         }
         if (deepResearchPrompt.isNotBlank()) files["deep_research_prompt.txt"] = deepResearchPrompt.toByteArray(Charsets.UTF_8)
@@ -86,7 +92,13 @@ object EvidenceBundleExporter {
             .put("screenshots", JSONArray((listOfNotNull(screenshot) + extraScreenshots).map { shot -> JSONObject()
                 .put("original_name", shot.fileName).put("mime_type", shot.mimeType).put("bytes", shot.bytes.size)
                 .put("sha256", sha256(shot.bytes)).put("added_at_utc", shot.addedAtUtc)
-                .put("interpretation", "Image bytes only; OCR and visual interpretation are not performed.") }))
+                .put("ocr_status", shot.ocrStatus)
+                .put("ocr_line_count", shot.ocrLineCount)
+                .put("ocr_text_char_count", shot.ocrText.length)
+                .put("source_type", shot.sourceType)
+                .put("source_video_name", if (shot.sourceVideoName.isBlank()) JSONObject.NULL else shot.sourceVideoName)
+                .put("frame_timestamp_ms", shot.frameTimestampMs ?: JSONObject.NULL)
+                .put("interpretation", "User-selected screenshot or sampled video-frame bytes; OCR may be included when completed locally, but semantic visual interpretation is not performed.") }))
             .put("screenshot", screenshot?.let {
                 JSONObject()
                     .put("included", true)
@@ -96,7 +108,13 @@ object EvidenceBundleExporter {
                     .put("bytes", it.bytes.size)
                     .put("sha256", sha256(it.bytes))
                     .put("added_at_utc", it.addedAtUtc)
-                    .put("interpretation", "Image bytes are included as user-selected evidence; TechScan AI does not interpret image contents.")
+                    .put("ocr_status", it.ocrStatus)
+                    .put("ocr_line_count", it.ocrLineCount)
+                    .put("ocr_text_char_count", it.ocrText.length)
+                    .put("source_type", it.sourceType)
+                    .put("source_video_name", if (it.sourceVideoName.isBlank()) JSONObject.NULL else it.sourceVideoName)
+                    .put("frame_timestamp_ms", it.frameTimestampMs ?: JSONObject.NULL)
+                    .put("interpretation", "Image bytes are included as user-selected evidence; local OCR may be included, but TechScan AI does not perform semantic visual interpretation.")
             } ?: JSONObject().put("included", false).put("reason", "No screenshot was explicitly imported."))
             .put("limitations", JSONArray(listOf(
                 "Evidence coverage is not a measure of complete source-code recovery.",

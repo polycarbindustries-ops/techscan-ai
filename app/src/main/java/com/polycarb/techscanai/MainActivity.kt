@@ -62,7 +62,7 @@ private fun readSourceBounded(input: InputStream, limit: Int): Pair<ByteArray, B
     return output.toByteArray() to truncated
 }
 
-data class InstalledApp(val label: String, val packageName: String, val version: String, val apkPath: String, val permissions: List<String>, val splitApkPaths: List<String> = emptyList())
+data class InstalledApp(val label: String, val packageName: String, val version: String, val apkPath: String, val permissions: List<String>, val splitApkPaths: List<String> = emptyList(), val importValidationNote: String = "")
 
 class MainActivity : ComponentActivity() {
     private var exportText by mutableStateOf("")
@@ -137,6 +137,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var progressionNotes by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Select an app to scan.") }
     var appListStatus by remember { mutableStateOf("Tap Refresh to discover installed third-party apps.") }
+    var apkImportBusy by remember { mutableStateOf(false) }
+    var apkImportStatus by remember { mutableStateOf("You can import an authorized standalone APK directly, even if it is not installed.") }
     var sourceReport by remember { mutableStateOf("") }
     var sourceArchitectureReport by remember { mutableStateOf("") }
     var cleanRoomBrief by remember { mutableStateOf("") }
@@ -150,16 +152,121 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     var authorizedServerImportBusy by remember { mutableStateOf(false) }
     var authorizedServerAuthorizationConfirmed by remember { mutableStateOf(false) }
     var authorizedServerImportStatus by remember { mutableStateOf("Optional: import DNS, TLS, OpenAPI or server logs only for systems you own or are authorized to assess.") }
+    var publicEvidenceUrl by remember { mutableStateOf("") }
+    var publicEvidenceConsent by remember { mutableStateOf(false) }
+    var publicEvidenceBusy by remember { mutableStateOf(false) }
+    var publicEvidenceStatus by remember { mutableStateOf("Optional online mode: fetch a public documentation page you selected. No private endpoint scanning.") }
     var inspectionStatus by remember { mutableStateOf("Launch the app to inspect visible screens, then return here to record observations.") }
     var captureStatus by remember { mutableStateOf("Screen capture is optional and requires Android system consent.") }
     var screenshotEvidence by remember { mutableStateOf<ScreenshotEvidence?>(null) }
     var screenshotEvidenceList by remember { mutableStateOf<List<ScreenshotEvidence>>(emptyList()) }
     var screenshotBatchStatus by remember { mutableStateOf("No additional screenshots imported.") }
     var screenshotStatus by remember { mutableStateOf("No screenshot attached. Import only a screenshot you've reviewed and intend to share.") }
+    var videoFrameStatus by remember { mutableStateOf("No video frames imported. Select a video you are authorized to inspect.") }
     var researchPackAuditReport by remember { mutableStateOf("Bundle integrity not checked yet.") }
     var showAdvancedExports by remember { mutableStateOf(false) }
     var pendingProjectionCode by remember { mutableIntStateOf(0) }
     var pendingProjectionData by remember { mutableStateOf<Intent?>(null) }
+
+    val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                apkImportBusy = true
+                apkImportStatus = "Copying and validating selected APK set locally..."
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val copiedFiles = mutableListOf<java.io.File>()
+                        try {
+                            var totalBytes = 0L
+                            val archives = uris.mapIndexed { index: Int, uri: android.net.Uri ->
+                                val file = java.io.File(context.cacheDir, "techscan-import-${System.currentTimeMillis()}-${index}.apk")
+                                copiedFiles += file
+                                val input = context.contentResolver.openInputStream(uri)
+                                    ?: throw IllegalStateException("Unable to open one of the selected APK files.")
+                                input.use { source ->
+                                    java.io.FileOutputStream(file).use { output ->
+                                        val buffer = ByteArray(64 * 1024)
+                                        while (true) {
+                                            val count = source.read(buffer)
+                                            if (count < 0) break
+                                            totalBytes += count
+                                            if (totalBytes > 250L * 1024L * 1024L) {
+                                                throw IllegalArgumentException("Selected APK set exceeds the 250 MB total import limit.")
+                                            }
+                                            output.write(buffer, 0, count)
+                                        }
+                                    }
+                                }
+                                if (file.length() < 1L) throw IllegalArgumentException("One selected APK is empty.")
+                                val archiveFlags = PackageManager.GET_PERMISSIONS or
+                                    if (android.os.Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES
+                                    else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+                                @Suppress("DEPRECATION")
+                                val archive = pm.getPackageArchiveInfo(file.absolutePath, archiveFlags)
+                                    ?: throw IllegalArgumentException("One selected file is not a readable APK.")
+                                file to archive
+                            }
+                            val parts = archives.map { (file, archive) ->
+                                val signerBytes = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                                    archive.signingInfo?.apkContentsSigners?.map { it.toByteArray() }.orEmpty()
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    archive.signatures?.map { it.toByteArray() }.orEmpty()
+                                }
+                                ApkSetPart(
+                                    filePath = file.absolutePath,
+                                    packageName = archive.packageName,
+                                    versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong(),
+                                    splitName = archive.applicationInfo?.splitNames?.singleOrNull(),
+                                    isBase = archive.applicationInfo?.splitNames?.singleOrNull().isNullOrBlank(),
+                                    signerSha256 = signerBytes.map { bytes -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } }.toSet()
+                                )
+                            }
+                            val validation = ApkSetIntegrityValidator.validate(parts)
+                            if (!validation.valid) throw IllegalArgumentException(validation.error)
+                            val base = archives.single { (file, _) -> file.absolutePath == validation.baseFilePath }
+                            val baseFile = base.first
+                            val baseArchive = base.second
+                            val packageName = baseArchive.packageName ?: throw IllegalArgumentException("APK package identifier is missing.")
+                            val baseInfo = baseArchive.applicationInfo
+                                ?: throw IllegalArgumentException("Base APK application metadata is missing.")
+                            baseInfo.sourceDir = baseFile.absolutePath
+                            baseInfo.publicSourceDir = baseFile.absolutePath
+                            val label = try { pm.getApplicationLabel(baseInfo).toString() }
+                                catch (_: Exception) { packageName }
+                            val splitFiles = archives.filter { it.first != baseFile }.map { it.first.absolutePath }
+                            InstalledApp(
+                                label = label.ifBlank { packageName },
+                                packageName = packageName,
+                                version = baseArchive.versionName ?: "unknown",
+                                apkPath = baseFile.absolutePath,
+                                permissions = baseArchive.requestedPermissions?.toList() ?: emptyList(),
+                                splitApkPaths = splitFiles,
+                                importValidationNote = when (validation.signerStatus) {
+                                    "MATCHED" -> "Signer certificate fingerprints matched across all selected APKs."
+                                    "UNAVAILABLE" -> "Signer certificate fingerprints were unavailable; package/version/split structure was checked."
+                                    else -> "Signer evidence was incomplete; package/version/split structure was checked."
+                                }
+                            )
+                        } catch (error: Exception) {
+                            copiedFiles.forEach { it.delete() }
+                            throw error
+                        }
+                    }
+                    apps = (listOf(imported) + apps.filterNot { it.packageName == imported.packageName && it.version == imported.version })
+                    selected = imported
+                    query = ""
+                    apkImportStatus = "Imported ${imported.label} v${imported.version} with ${imported.splitApkPaths.size} split APK(s). ${imported.importValidationNote} All files are stored locally; tap Scan to create the evidence dossier."
+                    appListStatus = "Imported APK set selected: ${imported.packageName}."
+                    status = "Ready to scan imported APK set: ${imported.label}."
+                } catch (error: Exception) {
+                    apkImportStatus = "APK import failed: ${error.message ?: error.javaClass.simpleName}"
+                } finally {
+                    apkImportBusy = false
+                }
+            }
+        }
+    }
 
     val captureDestination = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         val data = pendingProjectionData
@@ -332,26 +439,29 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     val screenshotPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) {
             screenshotStatus = "Screenshot import cancelled."
-        } else {
+        } else scope.launch {
             try {
-                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                if (mime !in setOf("image/png", "image/jpeg", "image/webp")) throw IllegalArgumentException("Choose a PNG, JPEG or WebP screenshot.")
-                val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open selected image.")
-                val output = ByteArrayOutputStream()
-                input.use { stream ->
-                    val buffer = ByteArray(8192)
-                    while (true) {
-                        val count = stream.read(buffer)
-                        if (count < 0) break
-                        if (output.size() + count > 12 * 1024 * 1024) throw IllegalArgumentException("Screenshot exceeds the 12 MB limit.")
-                        output.write(buffer, 0, count)
+                screenshotStatus = "Importing screenshot and running on-device OCR..."
+                val (mime, safeName, bytes) = withContext(Dispatchers.IO) {
+                    val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    if (mimeType !in setOf("image/png", "image/jpeg", "image/webp")) throw IllegalArgumentException("Choose a PNG, JPEG or WebP screenshot.")
+                    val input = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open selected image.")
+                    val output = ByteArrayOutputStream()
+                    input.use { stream ->
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            if (output.size() + count > 12 * 1024 * 1024) throw IllegalArgumentException("Screenshot exceeds the 12 MB limit.")
+                            output.write(buffer, 0, count)
+                        }
                     }
+                    val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "screen-capture"
+                    Triple(mimeType, rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "screen-capture" }, output.toByteArray())
                 }
-                val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "screen-capture"
-                val safeName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80).ifBlank { "screen-capture" }
-                val bytes = output.toByteArray()
-                screenshotEvidence = ScreenshotEvidence(safeName, mime, bytes, EvidenceBundleExporter.sha256(bytes), java.time.Instant.now().toString())
-                screenshotStatus = "Screenshot attached: $safeName (${bytes.size} bytes). Review it before exporting."
+                val ocr = ScreenshotOcrAnalyzer.analyze(bytes)
+                screenshotEvidence = ScreenshotEvidence(safeName, mime, bytes, EvidenceBundleExporter.sha256(bytes), java.time.Instant.now().toString(), ocr.text, ocr.status, ocr.lineCount)
+                screenshotStatus = "Screenshot attached: $safeName | OCR: ${ocr.status} | ${ocr.lineCount} lines. Review extracted text before exporting."
             } catch (e: Exception) {
                 screenshotEvidence = null
                 screenshotStatus = "Screenshot import failed: ${e.message ?: e.javaClass.simpleName}"
@@ -385,13 +495,55 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                     } catch (_: Exception) { skipped++ }
                 }
             }
+            val ocrImported = imported.map { shot ->
+                val ocr = ScreenshotOcrAnalyzer.analyze(shot.bytes)
+                shot.copy(ocrText = ocr.text, ocrStatus = ocr.status, ocrLineCount = ocr.lineCount)
+            }
             var retainedBytes = 0
-            val combined = (screenshotEvidenceList + imported).distinctBy { it.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
+            val combined = (screenshotEvidenceList + ocrImported).distinctBy { it.sha256 }.take(VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS)
             screenshotEvidenceList = combined.filter { shot ->
                 if (retainedBytes + shot.bytes.size > 30 * 1024 * 1024) false
                 else { retainedBytes += shot.bytes.size; true }
             }
-            screenshotBatchStatus = "Added ${imported.size} screenshot(s); total ${screenshotEvidenceList.size}; skipped/limited ${skipped}. Images are not interpreted."
+            screenshotBatchStatus = "Added ${imported.size} screenshot(s); total ${screenshotEvidenceList.size}; skipped/limited ${skipped}. OCR runs on-device; extracted text is available for review."
+        }
+    }
+
+    val videoFramePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) videoFrameStatus = "Video import cancelled."
+        else scope.launch {
+            videoFrameStatus = "Checking video limits and extracting a small local frame sample..."
+            try {
+                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                if (!mime.startsWith("video/")) throw IllegalArgumentException("Choose a supported video file.")
+                val extracted = withContext(Dispatchers.IO) { VideoFrameEvidenceAnalyzer.extract(context, uri) }
+                if (extracted.status != "FRAMES_EXTRACTED") {
+                    videoFrameStatus = "${extracted.status}: ${extracted.detail}"
+                } else {
+                    val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "selected-video"
+                    val safeVideoName = rawName.replace(Regex("[^A-Za-z0-9._-]"), "_").take(48).ifBlank { "selected-video" }
+                    val imported = extracted.frames.map { frame ->
+                        val ocr = ScreenshotOcrAnalyzer.analyze(frame.bytes)
+                        val fileName = "video_${safeVideoName}_at_${frame.timestampMs}ms.jpg"
+                        ScreenshotEvidence(
+                            fileName, "image/jpeg", frame.bytes, EvidenceBundleExporter.sha256(frame.bytes),
+                            java.time.Instant.now().toString(), ocr.text, ocr.status, ocr.lineCount,
+                            sourceType = "VIDEO_FRAME", sourceVideoName = safeVideoName, frameTimestampMs = frame.timestampMs
+                        )
+                    }
+                    var retainedBytes = screenshotEvidence?.bytes?.size ?: 0
+                    screenshotEvidenceList = (screenshotEvidenceList + imported)
+                        .distinctBy { it.sha256 }
+                        .take((VisualWorkflowEvidenceAnalyzer.MAX_SCREENSHOTS - if (screenshotEvidence != null) 1 else 0).coerceAtLeast(0))
+                        .filter { shot ->
+                            if (retainedBytes + shot.bytes.size > 30 * 1024 * 1024) false
+                            else { retainedBytes += shot.bytes.size; true }
+                        }
+                    videoFrameStatus = "${extracted.detail} Added ${imported.size} frame record(s); retained screenshot/frame records: ${screenshotEvidenceList.size}. OCR is local; review extracted text before export."
+                }
+            } catch (e: Exception) {
+                videoFrameStatus = "Video import failed: ${e.message ?: e.javaClass.simpleName}"
+            }
         }
     }
 
@@ -417,15 +569,28 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
     }
 
     fun scan(app: InstalledApp) {
+        val authorization = CentralAuditAuthority.resolveAndVerify(app.packageName, app.version)
+            .getOrElse { error ->
+                status = "Audit blocked by central owner authority: ${error.message ?: "authorization unavailable"}"
+                return
+            }
+        if (!authorization.allows(AuditScope.STATIC_APK_ANALYSIS, app.packageName, app.version)) {
+            status = "Audit blocked: selected target is outside the recorded authorization scope."
+            return
+        }
+        status = "Owner authority accepted for ${app.packageName} v${app.version}; local static audit starting."
+        val packageFlags = PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
+            PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
         val p = try {
             @Suppress("DEPRECATION")
-            pm.getPackageInfo(
-                app.packageName,
-                PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES or
-                    PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS or
-                    PackageManager.GET_PROVIDERS
-            )
-        } catch (_: Exception) { null }
+            pm.getPackageArchiveInfo(app.apkPath, packageFlags)
+                ?: pm.getPackageInfo(app.packageName, packageFlags)
+        } catch (_: Exception) {
+            try {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(app.packageName, packageFlags)
+            } catch (_: Exception) { null }
+        }
         val entries = mutableListOf<String>()
         val fingerprints = mutableListOf<String>()
         val architecture = mutableListOf<String>()
@@ -473,12 +638,19 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         }
 
         val readableAssetAnalysis = ApkAssetAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        // Automatically collect bounded, read-only visual asset evidence during every scan.
+        // Unknown-rights files remain quarantined and are never approved for reuse.
+        val automaticAssetCollection = ApkVisualAssetCollector.collect(app.apkPath, app.splitApkPaths)
+        assetCollection = automaticAssetCollection
+        assetStatus = "Automatic scan collection: ${automaticAssetCollection.assets.size} assets • ${automaticAssetCollection.skipped} skipped • ${automaticAssetCollection.duplicates} duplicates. Unknown-rights files remain quarantined."
         val packageMetadataAnalysis = PackageMetadataAnalyzer.analyze(p)
         val binaryInventory = ApkBinaryAnalyzer.analyze(app.apkPath, app.splitApkPaths)
+        val elfAnalysis = ApkElfAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val codeClues = ApkCodeClueAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val serverIntelligence = ServerIntelligenceAnalyzer.analyze(codeClues.clues)
         latestServerIntelligence = serverIntelligence
         val dexDisassembly = ApkDexDisassembler.analyze(app.apkPath, app.splitApkPaths)
+        val dexCallReferences = DexCallReferenceAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val permissionRisk = PermissionRiskAnalyzer.analyze(app.permissions, dexDisassembly.report)
         val binaryXmlAnalysis = AndroidBinaryXmlAnalyzer.analyze(app.apkPath, app.splitApkPaths)
         val resourceTableAnalysis = AndroidResourceTableAnalyzer.analyze(app.apkPath, app.splitApkPaths)
@@ -496,9 +668,12 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val architectureLines = architecture.distinct().joinToString("\n").ifBlank { "No specific hybrid framework indicators detected." }
         val permissionCaution = if (app.permissions.contains("android.permission.RECORD_AUDIO")) "Microphone permission requested: VERIFIED. Actual use and activation timing are UNKNOWN; voice-chat purpose is only a hypothesis." else "No RECORD_AUDIO permission listed."
         val assetLines = entries.distinct().take(1200).joinToString("\n").ifBlank { "No accessible asset entries found." }
+        val assetCategoryAnalysis = ApkAssetCategoryAnalyzer.analyze(entries.distinct())
         val engineLines = fingerprints.distinct().joinToString("\n").ifBlank { "No known engine/SDK filename indicators found. This does not prove absence." }
         val collectedAt = java.time.Instant.now().toString()
         val ledgerEntries = mutableListOf<EvidenceLedgerEntry>()
+        ledgerEntries.addAll(ApkAssetEvidenceLedgerMapper.toEntries(readableAssetAnalysis.files, collectedAt))
+        ledgerEntries.addAll(VisualAssetEvidenceLedgerMapper.toEntries(automaticAssetCollection, collectedAt))
         fun addLedger(id: String, category: String, claim: String, label: String, source: String, locator: String, method: String, confidence: String, limitations: String = "") {
             ledgerEntries.add(EvidenceLedgerEntry(id, category, claim, label, source, locator, method, collectedAt, confidence, limitations))
         }
@@ -520,6 +695,69 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         }
         binaryInventory.artifacts.take(150).forEachIndexed { index, item ->
             addLedger("BIN-${index + 1}", "DEX and native code clues", "Binary artifact observed: ${item.kind} ${item.entryPath}", "VERIFIED", item.apkRole, item.entryPath, "Bounded APK binary inventory", "HIGH", "Inventory does not recover original source code.")
+        }
+        elfAnalysis.libraries.take(24).forEachIndexed { index, lib ->
+            addLedger(
+                "ELF-${index + 1}", "DEX and native code clues",
+                "Native ELF library observed: ${lib.path}; ABI/machine=${lib.machine}; class=${lib.elfClass}; endian=${lib.endian}; sections=${lib.sectionHeaders}; bounded_symbols=${lib.symbols.size}; dependencies=${lib.dependencies.size}; parse_status=${lib.status}; SHA-256=${lib.sha256}",
+                "VERIFIED", "Installed APK ZIP container", "${lib.apkRole}:${lib.path}",
+                "Bounded read-only ELF header, section, symbol-name and dynamic-dependency parsing", "HIGH",
+                "This verifies the inspected library bytes and parsed metadata only; it does not prove the library loads, executes, or implements a particular game feature. No native disassembly or execution was performed."
+            )
+        }
+        var elfDetailRecords = 0
+        elfAnalysis.libraries.forEachIndexed { libraryIndex, lib ->
+            lib.dependencies.forEachIndexed { dependencyIndex, dependency ->
+                if (elfDetailRecords < 300) {
+                    addLedger(
+                        "ELF-DEP-${elfDetailRecords + 1}", "Native library dependencies",
+                        "ELF dynamic dependency metadata: ${dependency} in ${lib.path} (${lib.machine}).",
+                        "VERIFIED", "Installed APK ELF dynamic section", "${lib.apkRole}:${lib.path}",
+                        "Bounded read-only ELF DT_NEEDED / DT_SONAME string extraction", "HIGH",
+                        "This records a dependency name encoded in the ELF dynamic section; it does not prove the dependency is packaged, resolved, loaded, or used at runtime."
+                    )
+                    elfDetailRecords++
+                }
+            }
+            lib.symbols.forEachIndexed { symbolIndex, symbol ->
+                if (elfDetailRecords < 300) {
+                    addLedger(
+                        "ELF-SYM-${elfDetailRecords + 1}", "Native library symbols",
+                        "ELF symbol-table entry: ${symbol} in ${lib.path} (${lib.machine}).",
+                        "VERIFIED", "Installed APK ELF symbol table", "${lib.apkRole}:${lib.path}",
+                        "Bounded read-only ELF SYMTAB/DYNSYM name and binding/type extraction", "HIGH",
+                        "Symbol presence identifies a name and declared symbol type/binding only; it does not reveal function implementation, prove execution, or establish a game feature. Stripped binaries may omit symbols."
+                    )
+                    elfDetailRecords++
+                }
+            }
+        }
+        if (elfAnalysis.libraries.isEmpty()) {
+            addLedger(
+                "ELF-UNKNOWN", "DEX and native code clues",
+                "No native ELF library was successfully parsed within the bounded APK inspection.",
+                "UNKNOWN", "Bounded APK ELF analyzer", "lib/**/*.so",
+                "Read-only ELF signature and structure inspection", "NOT_RATED",
+                "No parsed library does not prove the game has no native code; unsupported, packed, split, oversized or malformed content may remain."
+            )
+        }
+        dexCallReferences.edges.take(250).forEachIndexed { index, edge ->
+            addLedger(
+                "DEX-REF-${index + 1}", "DEX and native code clues",
+                "Encoded method invocation reference: ${edge.caller} -> ${edge.callee} [${edge.opcode}] at code-unit offset ${edge.codeOffset}.",
+                "PROBABLE", "Bounded static DEX invoke-reference index", "${edge.dexPath}:${edge.codeOffset}",
+                "Static DEX instruction reference parsing", "LOW",
+                "STATIC_REFERENCE_NOT_RUNTIME_PROOF: this encoded reference does not establish runtime execution, dynamic dispatch target, reachability, or a complete call graph."
+            )
+        }
+        if (dexCallReferences.edges.isEmpty()) {
+            addLedger(
+                "DEX-REF-UNKNOWN", "DEX and native code clues",
+                "No explicit DEX method-invocation references were recovered within the bounded static inspection.",
+                "UNKNOWN", "Bounded static DEX invoke-reference index", "classes*.dex",
+                "Read-only DEX instruction reference parsing", "NOT_RATED",
+                "This does not prove the application has no method calls; DEX files may be absent, unsupported, truncated, obfuscated or beyond inspection bounds."
+            )
         }
         if (sourceReport.isNotBlank()) {
             addLedger("SRC-IMPORT", "Authorized source project", "User-selected source project was imported and statically inspected.", "VERIFIED", "User-selected file", "Source analysis report", "Offline bounded source analysis", "HIGH", "Imported source is not cryptographically linked to the installed APK.")
@@ -594,6 +832,13 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             fingerprints + architecture, codeClues.clues.map { it.value },
             observations, notes, sourceReport
         )
+        val gameResearchPlan = UniversalGameResearchPromptEngine.build(
+            universalProfile.primaryCategory, universalProfile.secondaryCategories
+        )
+        val publicGameResearchPack = PublicGameResearchPackBuilder.build(
+            app.label, app.packageName, universalProfile.primaryCategory,
+            universalProfile.secondaryCategories, gameResearchPlan
+        )
         val gameplayEvidence = GameplayEvidenceAnalyzer.analyze(observations, collectedAt, universalProfile.primaryCategory)
         val mechanicsEvidence = GameMechanicsEvidenceAnalyzer.analyze(mechanicsNotes, collectedAt)
         val progressionEvidence = GameProgressionEvidenceAnalyzer.analyze(progressionNotes, collectedAt)
@@ -613,7 +858,11 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             )
         }
 
+        val visualEvidenceForLedger = (listOfNotNull(screenshotEvidence) + screenshotEvidenceList)
+            .distinctBy { it.sha256 }
+        ledgerEntries.addAll(ScreenshotEvidenceLedgerMapper.toEntries(visualEvidenceForLedger))
         val ledger = EvidenceLedgerBuilder.build(ledgerEntries)
+        val contradictionReviewReport = EvidenceContradictionAnalyzer.buildReport(ledger.entries)
         val verifiedEvidenceCount = ledger.entries.count { it.label == "VERIFIED" }
         val probableEvidenceCount = ledger.entries.count { it.label == "PROBABLE" }
         val unknownEvidenceCount = ledger.entries.count { it.label == "UNKNOWN" }
@@ -626,6 +875,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             appendLine("Readable APK assets: ${formatCount(readableAssetAnalysis.files.size)} files, ${formatCount(readableAssetAnalysis.skipped)} skipped — COMPLETED")
             appendLine("DEX/native inventory: ${formatCount(binaryInventory.dexCount)} DEX, ${formatCount(binaryInventory.nativeCount)} native libraries, ${formatCount(binaryInventory.skipped)} skipped — COMPLETED")
             appendLine("DEX listing: ${formatCount(dexDisassembly.classesRead)} classes, ${formatCount(dexDisassembly.methodsRead)} methods, ${formatCount(dexDisassembly.instructionsRead)} instructions, ${formatCount(dexDisassembly.skipped)} skipped — COMPLETED")
+            appendLine("DEX static invoke references: ${formatCount(dexCallReferences.edges.size)} edges across ${formatCount(dexCallReferences.methodsInspected)} methods; skipped ${formatCount(dexCallReferences.skipped)}; truncated=${dexCallReferences.truncated}")
             appendLine("Server intelligence: ${formatCount(serverIntelligence.endpoints.size)} endpoint candidates, ${formatCount(serverIntelligence.domains.size)} domains, ${formatCount(serverIntelligence.gameBackendSignals.size)} game-backend indicators — PASSIVE STATIC ONLY")
             appendLine("Binary XML: ${formatCount(binaryXmlAnalysis.files.size)} files, ${formatCount(binaryXmlAnalysis.skipped)} skipped — COMPLETED")
             appendLine("Resource table: ${formatCount(resourceTableAnalysis.files.size)} ${if (resourceTableAnalysis.files.size == 1) "file" else "files"}, ${formatCount(resourceTableAnalysis.skipped)} skipped — COMPLETED")
@@ -640,6 +890,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
             ResearchStage("Readable APK text assets", if (readableAssetAnalysis.skipped > 0 || readableAssetAnalysis.truncated > 0) "PARTIAL" else "COMPLETED", readableAssetAnalysis.files.size, readableAssetAnalysis.skipped, "Bounded text extraction."),
             ResearchStage("DEX and native inventory", if (binaryInventory.skipped > 0) "PARTIAL" else "COMPLETED", binaryInventory.dexCount + binaryInventory.nativeCount, binaryInventory.skipped, "Inventory is not source recovery."),
             ResearchStage("DEX structure listing", if (dexDisassembly.skipped > 0 || dexDisassembly.truncated) "PARTIAL" else "COMPLETED", dexDisassembly.classesRead + dexDisassembly.methodsRead, dexDisassembly.skipped, "Bounded metadata/opcode listing."),
+            ResearchStage("DEX static invoke-reference index", if (dexCallReferences.truncated || dexCallReferences.skipped > 0) "PARTIAL" else "COMPLETED", dexCallReferences.edges.size, dexCallReferences.skipped, "Encoded invoke references only; not runtime execution or a complete call graph."),
             ResearchStage("Permission and sensitive API risk map", "COMPLETED", permissionRisk.findings.size, detail = "Declared capabilities and static API tokens only; no runtime-use inference."),
             ResearchStage("Passive APK server intelligence", "COMPLETED", serverIntelligence.endpoints.size + serverIntelligence.domains.size, detail = "Static URL/domain/provider/game-backend clues only; no DNS lookup, network request, private endpoint probing or runtime traffic capture."),
             ResearchStage("IL2CPP metadata header", when { il2cppMetadata.status == "NOT_FOUND" -> "NOT_APPLICABLE"; il2cppMetadata.status == "PARTIAL" -> "PARTIAL"; il2cppMetadata.status == "COMPLETED" -> "COMPLETED"; else -> "UNKNOWN" }, il2cppMetadata.filesFound, detail = "Bounded header validation only; no metadata table or code reconstruction."),
@@ -697,6 +948,9 @@ ${il2cppMetadata.report}
 [APK CONTENT INVENTORY — VERIFIED FILENAMES]
 $assetLines
 
+[APK ASSET CATEGORY INVENTORY — PATH/EXTENSION HINTS]
+${assetCategoryAnalysis.report}
+
 [ANDROID PACKAGE METADATA — COMPONENTS / SIGNING / GRANT STATUS]
 ${packageMetadataAnalysis.report}
 
@@ -706,6 +960,9 @@ ${readableAssetAnalysis.report}
 [DEX / NATIVE BINARY INVENTORY]
 ${binaryInventory.report}
 
+[NATIVE ELF STRUCTURE — READ-ONLY STATIC ANALYSIS]
+${elfAnalysis.report}
+
 [DEX / NATIVE CODE STRINGS — READ-ONLY STATIC CLUES]
 ${codeClues.report}
 
@@ -714,6 +971,9 @@ ${serverIntelligence.report}
 
 [DEX STRUCTURE AND BOUNDED SMALI-LIKE LISTING]
 ${dexDisassembly.report}
+
+[STATIC DEX CALL-REFERENCE INDEX]
+${dexCallReferences.report}
 
 [ANDROID BINARY XML — DECODED STRUCTURE]
 ${binaryXmlAnalysis.report}
@@ -813,6 +1073,9 @@ ${progressionEvidence.report}
 [UNIVERSAL APP & GAME INTELLIGENCE PROFILE]
 ${universalProfile.report}
 
+[PUBLIC WEB RESEARCH HANDOFF — QUERIES GENERATED, NOT FETCHED BY APP]
+${publicGameResearchPack.report}
+
 [USER NOTES]
 $notes
 
@@ -825,6 +1088,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         report += "\n\n## Scan evidence counts and analyzer status\n\n" + finalEvidenceSummaryText
         report += "\n\n" + visualWorkflowEvidence.report
         report += "\n\n" + ledger.markdown
+        report += "\n\n" + contradictionReviewReport
         report += "\n\n" + (sourceArchitectureReport.ifBlank { "SOURCE ARCHITECTURE MAP: UNKNOWN — no authorized source project was imported." })
         report += "\n\n" + researchGapReport
         if (cleanRoomBrief.isNotBlank()) report += "\n\n" + cleanRoomBrief
@@ -833,7 +1097,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
         report += "\n\n" + authorizedServerEvidence.report
         val evidence = JSONObject().put("schema_version", "1.8")
             .put("collected_at_utc", collectedAt)
-            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "passive APK server intelligence (static URL/domain/provider/game-backend clues; no network access)", "user-supplied authorized DNS/TLS/API evidence import with redaction and passive APK host correlation (no network access)", "research completeness and evidence quality audit")))
+            .put("collection_methods", JSONArray(listOf("PackageManager metadata", "bounded APK ZIP inspection", "SHA-256 file hashing", "heuristic static text analysis", "DEX string-table extraction", "bounded DEX class/method and Smali-like opcode listing", "bounded native printable-string extraction", "user-supplied authorized source text analysis and appendix", "user-supplied manual observations", "structured gameplay observation parsing with explicit uncertainty labels", "genre-agnostic universal app/game category profiling and adaptive research matrix", "bounded external tool report import with SHA-256 and provenance labels", "bounded Unity package structure path fingerprint", "permission and sensitive API capability mapping", "bounded IL2CPP metadata header validation", "passive APK server intelligence (static URL/domain/provider/game-backend clues; no network access)", "user-supplied authorized DNS/TLS/API evidence import with redaction and passive APK host correlation (no network access)", "research completeness and evidence quality audit", "same-category and same-locator heuristic contradiction candidate review")))
             .put("app", JSONObject().put("name", app.label).put("package", app.packageName).put("version", app.version))
             .put("permissions", JSONArray(app.permissions))
             .put("evidence_counts", JSONObject()
@@ -863,14 +1127,49 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("il2cpp_metadata_analysis", JSONObject(il2cppMetadata.json))
             .put("research_completeness", JSONObject(completeness.json))
             .put("universal_app_profile", universalProfile.json)
+            .put("game_research_plan", JSONObject()
+                .put("detected_genre", gameResearchPlan.detectedGenre)
+                .put("prompt_count", gameResearchPlan.prompts.size)
+                .put("prompts", JSONArray(gameResearchPlan.prompts.map { item -> JSONObject()
+                    .put("id", item.id).put("domain", item.domain)
+                    .put("instruction", item.instruction).put("evidence_needed", item.evidenceNeeded)
+                    .put("methods", JSONArray(item.methods)).put("priority", item.priority)
+                    .put("status", "UNKNOWN") }))
+                .put("execution_policy", gameResearchPlan.executionPolicy))
+            .put("public_game_research", publicGameResearchPack.json)
             .put("external_tool_reports", externalToolImport.json)
             .put("apk_inventory", JSONArray(entries.distinct()))
+            .put("asset_category_analysis", JSONObject(assetCategoryAnalysis.json))
             .put("package_metadata", JSONObject()
                 .put("components", JSONArray(packageMetadataAnalysis.components))
                 .put("permissions", JSONArray(packageMetadataAnalysis.permissions))
                 .put("signing", JSONArray(packageMetadataAnalysis.signing))
                 .put("report", packageMetadataAnalysis.report))
             .put("server_intelligence", JSONObject(serverIntelligence.json))
+            .put("apk_readable_asset_index", JSONObject()
+                .put("files_read", readableAssetAnalysis.files.size)
+                .put("skipped", readableAssetAnalysis.skipped)
+                .put("truncated", readableAssetAnalysis.truncated)
+                .put("total_bytes", readableAssetAnalysis.totalBytes)
+                .put("containers_inspected", readableAssetAnalysis.containersInspected)
+                .put("files", JSONArray(readableAssetAnalysis.files.map { file -> JSONObject()
+                    .put("apk_role", file.apkRole).put("path", file.path).put("bytes", file.bytes)
+                    .put("sha256", file.sha256).put("lines", file.lines).put("language", file.language) }))
+                .put("observations", JSONArray(readableAssetAnalysis.observations))
+                .put("report", readableAssetAnalysis.report))
+            .put("visual_asset_collection", JSONObject()
+                .put("asset_count", automaticAssetCollection.assets.size)
+                .put("skipped", automaticAssetCollection.skipped)
+                .put("duplicates", automaticAssetCollection.duplicates)
+                .put("total_bytes", automaticAssetCollection.totalBytes)
+                .put("archive_bytes", automaticAssetCollection.archive.size)
+                .put("archive_sha256", EvidenceBundleExporter.sha256(automaticAssetCollection.archive))
+                .put("assets", JSONArray(automaticAssetCollection.assets.map { asset -> JSONObject()
+                    .put("apk_role", asset.apkRole).put("original_path", asset.originalPath)
+                    .put("stored_path", asset.stockPath).put("format", asset.format)
+                    .put("bytes", asset.bytes).put("sha256", asset.sha256)
+                    .put("license_status", asset.licenseStatus) }))
+                .put("report", automaticAssetCollection.report))
             .put("authorized_server_evidence", authorizedServerEvidence.json)
             .put("code_string_analysis", JSONObject()
                 .put("dex_files_parsed", codeClues.dexFilesParsed)
@@ -880,6 +1179,17 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                     .put("apk_role", clue.apkRole).put("entry_path", clue.entryPath)
                     .put("kind", clue.kind).put("value", clue.value) }))
                 .put("report", codeClues.report))
+            .put("native_elf_analysis", JSONObject()
+                .put("skipped", elfAnalysis.skipped)
+                .put("truncated", elfAnalysis.truncated)
+                .put("libraries", JSONArray(elfAnalysis.libraries.map { lib -> JSONObject()
+                    .put("apk_role", lib.apkRole).put("path", lib.path).put("bytes", lib.bytes)
+                    .put("sha256", lib.sha256).put("elf_class", lib.elfClass).put("endian", lib.endian)
+                    .put("machine", lib.machine).put("entry_point", lib.entryPoint)
+                    .put("program_headers", lib.programHeaders).put("section_headers", lib.sectionHeaders)
+                    .put("sections", JSONArray(lib.sections)).put("symbols", JSONArray(lib.symbols))
+                    .put("dynamic_dependencies", JSONArray(lib.dependencies)).put("status", lib.status) }))
+                .put("report", elfAnalysis.report))
             .put("dex_disassembly", JSONObject()
                 .put("dex_files_parsed", dexDisassembly.dexFilesParsed)
                 .put("classes_read", dexDisassembly.classesRead)
@@ -888,6 +1198,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("skipped", dexDisassembly.skipped)
                 .put("truncated", dexDisassembly.truncated)
                 .put("report", dexDisassembly.report))
+            .put("dex_call_references", dexCallReferences.json)
             .put("android_resource_table", JSONObject()
                 .put("containers_inspected", resourceTableAnalysis.containersInspected)
                 .put("skipped", resourceTableAnalysis.skipped)
@@ -936,6 +1247,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 .put("total_bytes", readableAssetAnalysis.totalBytes)
                 .put("report", readableAssetAnalysis.report))
             .put("evidence_ledger", JSONObject(ledger.json))
+            .put("evidence_contradiction_review", contradictionReviewReport)
             .put("source_architecture_map", sourceArchitectureReport)
             .put("research_gap_analysis", researchGapReport)
             .put("universal_app_profile_report", universalProfile.report)
@@ -970,7 +1282,8 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             !reportValidation.ready -> "FINAL CHECK INCOMPLETE — ${reportValidation.checks.count { it.passed }}/${reportValidation.checks.size} checks passed. Fix warnings before export."
             else -> dossierResult.status + " | Final checks: ${reportValidation.checks.count { it.passed }}/${reportValidation.checks.size} passed."
         }
-        deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes)
+        deepResearchPrompt = DeepResearchPromptBuilder.build(report, jsonReport, observations, notes) +
+            "\\n\\n[ADDITIONAL GAME-SPECIFIC PUBLIC WEB RESEARCH PROMPT]\\n" + publicGameResearchPack.chatGptPrompt
         fun csvCell(s: String) = "\"" + s.replace("\"", "\"\"").replace("\n", " ") + "\""
         csvReport = "field,value\n" + listOf("app_name" to app.label, "package" to app.packageName, "version" to app.version, "permissions" to app.permissions.joinToString(";"), "architecture" to architecture.joinToString(";"), "sdk_fingerprints" to fingerprints.joinToString(";"), "observations" to observations, "notes" to notes, "screenshot_file" to (screenshotEvidence?.fileName ?: "not attached"), "screenshot_sha256" to (screenshotEvidence?.sha256 ?: "not attached"), "evidence_total" to ledger.entries.size.toString(), "evidence_verified" to verifiedEvidenceCount.toString(), "evidence_probable" to probableEvidenceCount.toString(), "evidence_unknown" to unknownEvidenceCount.toString(), "evidence_assumed" to completeness.assumed.toString(), "duplicate_record_candidates" to completeness.duplicateRecords.toString(), "missing_provenance_records" to completeness.missingProvenanceRecords.toString(), "analyzer_stage_score_percent" to completeness.stageScore.toString(), "research_pack_integrity_at_scan" to "NOT_CHECKED").joinToString("\n") { csvCell(it.first) + "," + csvCell(it.second) }
         masterPrompt = "ONE-PASS BUILD MODE: Read the entire FINAL CHATGPT REPORT, every file in the evidence ZIP including any user-selected screenshot attachment, full readable APK text appendix, full authorized source-code appendix, DEX class/method/opcode listing, decoded Android binary XML for manifest/layout/menu/navigation resources, decoded resources.arsc package/type/key/value samples, DEX/native string clues and inventories and every supplied attachment before acting. Confirm exactly which files were read and identify unreadable/missing files. Review the Unity package path fingerprint and its limits, research-completeness report, evidence-quality metrics, analyzer execution states and research gaps. Never treat the analyzer-stage execution score as a percentage of the app understood. Treat imported source as user-supplied evidence, not proof it matches the installed APK. Do not ask routine questions. Separate VERIFIED, PROBABLE, UNKNOWN and ASSUMED; cite exact APK paths, source paths and line numbers. For non-blocking gaps, choose sensible genre-appropriate defaults, record rationale/confidence in an ASSUMPTIONS register, and continue. Use the UNIVERSAL APP & GAME INTELLIGENCE PROFILE to choose the correct domain-specific research matrix. For games, inspect genre-specific mechanics, camera/world, entities, player roles, controls, rules/state transitions, AI, scoring/progression, win/loss/restart, audio/visuals and multiplayer. For puzzle games, separately inspect board topology, pieces, legal moves, objectives, hints, difficulty, generation and solvability. For non-game apps, map roles, screens, forms, workflows, data models, integrations, notifications, permissions, error recovery, offline behavior and business rules. Use every relevant code clue, resource, config, manifest/component, dependency and supplied source file. Do not claim DEX strings are decompiled source: if a proper authorized decompiler/parser is unavailable, state that limitation and continue from available evidence. Implement an ORIGINAL, complete, playable game with working project/source files, core loop, input, state, rules, UI, feedback, win/restart and responsive behavior. For non-game software, implement the core workflow end-to-end. Use original/properly licensed assets; never copy proprietary code, protected assets or branding. Run builds/tests where available, fix failures and report exact verified results. Never invent unseen source, server behavior, APIs, credentials or test outcomes. Ask only if a missing fact blocks safe or technically meaningful progress. Finish with implemented-vs-assumed matrix, acceptance tests, exact test evidence, run instructions and limitations. Use Hindi/Hinglish; preserve code identifiers.\n\n" + report
@@ -985,6 +1298,12 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Button(onClick = { refresh() }) { Text("Refresh apps") }
             OutlinedButton(onClick = { selected = null; report = ""; chatGptDossier = ""; dossierStatus = "Single-file dossier is generated after a successful scan."; status = "Select an app to scan." }) { Text("Home") }
         }
+        OutlinedButton(
+            onClick = { apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) },
+            enabled = !apkImportBusy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (apkImportBusy) "Importing APK..." else "Import APK / split APK set") }
+        Text(apkImportStatus, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
         Text(appListStatus, style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { sourcePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
@@ -1011,8 +1330,25 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             Text("Import reviewed screenshot")
         }
         Text(screenshotStatus, style = MaterialTheme.typography.bodySmall)
+        screenshotEvidence?.takeIf { it.ocrText.isNotBlank() }?.let { shot ->
+            Text("OCR TEXT REVIEW — ${shot.fileName}", style = MaterialTheme.typography.labelLarge)
+            Text(shot.ocrText.take(2_000), style = MaterialTheme.typography.bodySmall, maxLines = 14)
+            Text("Check names, numbers and game labels manually; OCR may be inaccurate.", style = MaterialTheme.typography.bodySmall)
+        }
         OutlinedButton(onClick = { screenshotBatchPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }, modifier = Modifier.fillMaxWidth()) { Text("Import multiple screen screenshots (up to 50)") }
         Text(screenshotBatchStatus, style = MaterialTheme.typography.bodySmall)
+        val reviewableOcr = screenshotEvidenceList.filter { it.ocrText.isNotBlank() }
+        if (reviewableOcr.isNotEmpty()) {
+            Text("OCR REVIEW — ${reviewableOcr.size} screenshot/video-frame record(s)", style = MaterialTheme.typography.labelLarge)
+            reviewableOcr.take(5).forEach { shot ->
+                Text("${shot.fileName} | ${shot.ocrStatus}", style = MaterialTheme.typography.labelMedium)
+                Text(shot.ocrText.take(500), style = MaterialTheme.typography.bodySmall, maxLines = 5)
+            }
+            if (reviewableOcr.size > 5) Text("Preview limited to first 5 records; full bounded OCR text is included in the evidence dossier.", style = MaterialTheme.typography.bodySmall)
+            Text("Review extracted text before sharing; OCR can be incomplete or inaccurate.", style = MaterialTheme.typography.bodySmall)
+        }
+        OutlinedButton(onClick = { videoFramePicker.launch(arrayOf("video/mp4", "video/webm", "video/3gpp", "video/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Import video and extract up to 8 frames (5 min / 100 MB max)") }
+        Text(videoFrameStatus, style = MaterialTheme.typography.bodySmall)
         if (screenshotEvidence != null) {
             TextButton(onClick = { screenshotEvidence = null; screenshotStatus = "Screenshot removed from the pending evidence bundle." }) {
                 Text("Remove attached screenshot")
@@ -1076,6 +1412,50 @@ Runtime behavior, private app data, server-side logic, source files not supplied
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Open target app for manual inspection") }
             Text(inspectionStatus, style = MaterialTheme.typography.bodySmall)
+            Text("OPTIONAL ONLINE PUBLIC EVIDENCE", style = MaterialTheme.typography.titleMedium)
+            Text("Paste a public HTTPS documentation or official information page. TechScan AI performs one bounded read-only fetch only after your confirmation. APK-discovered API/server URLs are clues only and are never contacted automatically.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(publicEvidenceUrl, { publicEvidenceUrl = it }, label = { Text("Public HTTPS documentation URL") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Checkbox(checked = publicEvidenceConsent, onCheckedChange = { publicEvidenceConsent = it })
+                Text("I confirm this is a public page I am allowed to access and it contains no passwords, tokens or private data.", style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(
+                onClick = {
+                    publicEvidenceBusy = true
+                    publicEvidenceStatus = "Fetching the selected public page with safety limits..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            PublicOnlineEvidenceFetcher.fetch(publicEvidenceUrl, publicEvidenceConsent)
+                        }
+                        publicEvidenceBusy = false
+                        publicEvidenceStatus = result.status
+                        if (result.success) {
+                            val combinedReport = report + "\n\n" + result.report
+                            report = combinedReport
+                            try {
+                                val root = JSONObject(jsonReport)
+                                root.put("full_text_report", combinedReport)
+                                val sources = root.optJSONArray("public_online_sources") ?: JSONArray()
+                                sources.put(JSONObject()
+                                    .put("url", result.sourceUrl)
+                                    .put("sha256", result.sha256)
+                                    .put("status", "EXTERNAL_UNVERIFIED")
+                                    .put("fetched_at_utc", java.time.Instant.now().toString()))
+                                root.put("public_online_sources", sources)
+                                jsonReport = root.toString(2)
+                                val dossier = ChatGptDossierBuilder.build(combinedReport, jsonReport)
+                                if (dossier.ready) chatGptDossier = dossier.content
+                                else dossierStatus = "Online evidence added; regenerate the dossier after checking: " + dossier.status
+                            } catch (e: Exception) {
+                                publicEvidenceStatus = "Page imported into readable report, but JSON update needs review: " + e.javaClass.simpleName
+                            }
+                        }
+                    }
+                },
+                enabled = !publicEvidenceBusy && publicEvidenceUrl.isNotBlank() && publicEvidenceConsent && report.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (publicEvidenceBusy) "Fetching public evidence..." else "Fetch selected public page") }
+            Text(publicEvidenceStatus, style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = {
                 val manager = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 captureConsent.launch(manager.createScreenCaptureIntent())
@@ -1106,30 +1486,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             ) {
                 Text(if (isScanning) "Scanning technical evidence..." else "Scan technical evidence")
             }
-            OutlinedButton(onClick = {
-                val target = selected!!
-                assetCollecting = true
-                assetStatus = "Collecting supported visual assets locally..."
-                scope.launch(Dispatchers.IO) {
-                    try {
-                        val result = ApkVisualAssetCollector.collect(target.apkPath, target.splitApkPaths)
-                        withContext(Dispatchers.Main) {
-                            assetCollection = result
-                            assetStatus = "Collected ${result.assets.size} assets • ${result.skipped} skipped • ${result.duplicates} duplicates. Assets with unknown rights remain quarantined."
-                            if (report.isNotBlank()) report += "\n\n" + result.report
-                            assetCollecting = false
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            assetStatus = "Asset collection failed: " + e.javaClass.simpleName
-                            assetCollecting = false
-                        }
-                    }
-                }
-            }, enabled = !assetCollecting, modifier = Modifier.fillMaxWidth()) {
-                Text(if (assetCollecting) "Collecting assets..." else "Collect visual assets")
-            }
-            Text("Supported: GLB, GLTF, images, and KTX. After collection, run Scan again to refresh the evidence ledger and final report.", style = MaterialTheme.typography.bodySmall)
+            Text("Visual asset collection now runs automatically during Scan. Supported: GLB, GLTF, images, and KTX; unknown-rights files stay quarantined and are not approved for reuse.", style = MaterialTheme.typography.bodySmall)
             Text(assetStatus, style = MaterialTheme.typography.bodySmall)
             if (assetCollection != null) {
                 OutlinedButton(onClick = { onExportAssetZip(assetCollection!!.archive) }, modifier = Modifier.fillMaxWidth()) {

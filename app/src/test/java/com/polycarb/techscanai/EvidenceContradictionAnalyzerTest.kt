@@ -12,6 +12,13 @@ class EvidenceContradictionAnalyzerTest {
   val r=EvidenceContradictionAnalyzer.buildReport(listOf(e("A","permission enabled").copy(locator="screen A"),e("B","permission disabled").copy(locator="screen B")))
   assertTrue(r.contains("Contradiction candidates: 0"))
  }
+ @Test fun doesNotCompareDifferentCategoriesAtSameLocator() {
+  val r = EvidenceContradictionAnalyzer.buildReport(listOf(
+   e("A","feature enabled").copy(category="Permission"),
+   e("B","feature disabled").copy(category="Gameplay")
+  ))
+  assertTrue(r.contains("Contradiction candidates: 0"))
+ }
  @Test fun doesNotResolveOrOverruleClaims() {
   val r=EvidenceContradictionAnalyzer.buildReport(listOf(e("A","feature enabled"),e("B","feature disabled")))
   assertTrue(r.contains("does not decide which claim is true"))
