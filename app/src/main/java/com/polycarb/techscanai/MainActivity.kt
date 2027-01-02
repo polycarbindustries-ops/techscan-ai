@@ -668,6 +668,7 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
         val architectureLines = architecture.distinct().joinToString("\n").ifBlank { "No specific hybrid framework indicators detected." }
         val permissionCaution = if (app.permissions.contains("android.permission.RECORD_AUDIO")) "Microphone permission requested: VERIFIED. Actual use and activation timing are UNKNOWN; voice-chat purpose is only a hypothesis." else "No RECORD_AUDIO permission listed."
         val assetLines = entries.distinct().take(1200).joinToString("\n").ifBlank { "No accessible asset entries found." }
+        val assetCategoryAnalysis = ApkAssetCategoryAnalyzer.analyze(entries.distinct())
         val engineLines = fingerprints.distinct().joinToString("\n").ifBlank { "No known engine/SDK filename indicators found. This does not prove absence." }
         val collectedAt = java.time.Instant.now().toString()
         val ledgerEntries = mutableListOf<EvidenceLedgerEntry>()
@@ -947,6 +948,9 @@ ${il2cppMetadata.report}
 [APK CONTENT INVENTORY — VERIFIED FILENAMES]
 $assetLines
 
+[APK ASSET CATEGORY INVENTORY — PATH/EXTENSION HINTS]
+${assetCategoryAnalysis.report}
+
 [ANDROID PACKAGE METADATA — COMPONENTS / SIGNING / GRANT STATUS]
 ${packageMetadataAnalysis.report}
 
@@ -1135,6 +1139,7 @@ Runtime behavior, private app data, server-side logic, source files not supplied
             .put("public_game_research", publicGameResearchPack.json)
             .put("external_tool_reports", externalToolImport.json)
             .put("apk_inventory", JSONArray(entries.distinct()))
+            .put("asset_category_analysis", JSONObject(assetCategoryAnalysis.json))
             .put("package_metadata", JSONObject()
                 .put("components", JSONArray(packageMetadataAnalysis.components))
                 .put("permissions", JSONArray(packageMetadataAnalysis.permissions))
