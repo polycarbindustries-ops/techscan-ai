@@ -195,6 +195,9 @@ class EvidenceBundleExporterTest {
             bytes = imageBytes,
             sha256 = sha256(imageBytes),
             addedAtUtc = "2027-01-01T00:00:00Z",
+            ocrText = "Play\nContinue",
+            ocrStatus = "COMPLETED_LATIN_TEXT_DETECTED",
+            ocrLineCount = 2,
             sourceType = "VIDEO_FRAME",
             sourceVideoName = "sample.mp4",
             frameTimestampMs = 2_500L
@@ -210,6 +213,9 @@ class EvidenceBundleExporterTest {
         val manifest = JSONObject(String(entries.getValue("manifest.json"), Charsets.UTF_8))
         val metadata = manifest.getJSONArray("screenshots").getJSONObject(0)
         assertEquals("VIDEO_FRAME", metadata.getString("source_type"))
+        assertEquals("COMPLETED_LATIN_TEXT_DETECTED", metadata.getString("ocr_status"))
+        assertEquals(2, metadata.getInt("ocr_line_count"))
+        assertEquals("Play\nContinue".length, metadata.getInt("ocr_text_char_count"))
         assertEquals("sample.mp4", metadata.getString("source_video_name"))
         assertEquals(2_500L, metadata.getLong("frame_timestamp_ms"))
         assertManifestHashes(entries)
