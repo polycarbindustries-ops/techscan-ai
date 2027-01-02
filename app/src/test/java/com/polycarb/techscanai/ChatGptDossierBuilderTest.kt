@@ -72,6 +72,13 @@ class ChatGptDossierBuilderTest {
         assertTrue(result.status.contains("visual_asset_collection"))
     }
 
+    @Test fun refusesMissingAssetCategoryAnalysisInsteadOfExportingAnIncompleteHandoff() {
+        val root = JSONObject(evidence()).remove("asset_category_analysis")
+        val result = ChatGptDossierBuilder.build("Readable report", root.toString())
+        assertFalse(result.ready)
+        assertTrue(result.status.contains("asset_category_analysis"))
+    }
+
     @Test fun refusesMalformedEvidenceJson() {
         val result = ChatGptDossierBuilder.build("Readable report", "{broken")
         assertFalse(result.ready)
