@@ -217,8 +217,8 @@ fun TechScanScreen(onExport: (String, String) -> Unit, onExportZip: (ByteArray) 
                                     filePath = file.absolutePath,
                                     packageName = archive.packageName,
                                     versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong(),
-                                    splitName = archive.applicationInfo?.splitName,
-                                    isBase = archive.applicationInfo?.splitName.isNullOrBlank(),
+                                    splitName = archive.applicationInfo?.splitNames?.singleOrNull(),
+                                    isBase = archive.applicationInfo?.splitNames?.singleOrNull().isNullOrBlank(),
                                     signerSha256 = signerBytes.map { bytes -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) } }.toSet()
                                 )
                             }
